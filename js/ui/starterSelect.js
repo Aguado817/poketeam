@@ -23,6 +23,11 @@ function getPokeLabel(id) {
   return pokemonNames[id] || `#${id}`;
 }
 
+function getMaxBudget() {
+  const bestWave = state.profile.bestWave || 0;
+  return Math.min(30, 10 + Math.floor(bestWave / 10) * 2);
+}
+
 function getTotalCost() {
   return selectedIds.reduce((sum, id) => sum + getEffectiveCost(id), 0);
 }
@@ -38,7 +43,8 @@ function renderStarterView(onRunStarted) {
 
   const updateHeader = () => {
     const total = getTotalCost();
-    budgetEl.textContent = `${total} / 10`;
+    const maxBudget = getMaxBudget();
+    budgetEl.textContent = `${total} / ${maxBudget}`;
     startBtn.disabled = selectedIds.length === 0;
 
     selectedBar.innerHTML = selectedIds.length
@@ -50,7 +56,7 @@ function renderStarterView(onRunStarted) {
             ${getPokeLabel(id)} (${getEffectiveCost(id)}p) ✕
           </button>`;
         }).join('')
-      : '<span class="muted">Toca tus Pokémon desbloqueados para añadirlos (máx. 10 pts)</span>';
+      : `<span class="muted">Toca tus Pokémon desbloqueados para añadirlos (máx. ${maxBudget} pts)</span>`;
 
     selectedBar.querySelectorAll('[data-remove]').forEach(btn => {
       btn.onclick = () => {
@@ -108,7 +114,7 @@ function renderStarterView(onRunStarted) {
           selectedIds = selectedIds.filter(x => x !== id);
         } else {
           if (selectedIds.length >= 6) return;
-          if (getTotalCost() + getEffectiveCost(id) > 10) return;
+          if (getTotalCost() + getEffectiveCost(id) > getMaxBudget()) return;
           selectedIds.push(id);
         }
         renderGrid();
