@@ -106,42 +106,42 @@
   background: #9333ea; color: #ffffff; text-transform: uppercase;
 }
 
-/* Sombra natural en el suelo y sprites animados escalados */
+/* Sombra natural en el suelo y sprites en tamaño auto */
 .sprite-stage {
   width: 46%; position: relative;
   display: flex; align-items: flex-end; justify-content: center;
-  min-height: 135px;
-}
-.sprite-stage--player {
-  min-height: 150px;
+  min-height: 124px;
 }
 .sprite-stage::before {
   content: '';
-  position: absolute; bottom: 6px; width: 115px; height: 24px;
+  position: absolute; bottom: 4px; width: 92px; height: 20px;
   border-radius: 50%;
   background: radial-gradient(ellipse at center, rgba(10, 20, 15, 0.55) 0%, rgba(10, 20, 15, 0) 75%);
   z-index: 1;
 }
 .sprite-stage--player::before {
-  width: 140px; height: 28px; bottom: 4px;
+  width: 110px; height: 24px; bottom: 2px;
 }
 
 .poke-sprite {
-  width: 130px; height: 118px;
+  width: auto; height: auto;
+  max-width: 125px; max-height: 118px;
   object-fit: contain;
-  object-position: bottom center;
   image-rendering: pixelated;
   position: relative; z-index: 2; margin-bottom: 10px;
-  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.35));
   transition: transform 0.15s ease, opacity 0.2s ease;
 }
 .sprite-stage--player .poke-sprite {
-  width: 155px; height: 140px;
+  max-width: 145px; max-height: 132px;
   margin-bottom: 6px;
 }
 .poke-sprite--shiny {
-  filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)) drop-shadow(0 6px 6px rgba(0, 0, 0, 0.4));
+  filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)) drop-shadow(0 5px 5px rgba(0, 0, 0, 0.4));
 }
+
+
+
 @keyframes pokeIdle {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
