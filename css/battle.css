@@ -106,40 +106,36 @@
   background: #9333ea; color: #ffffff; text-transform: uppercase;
 }
 
-/* Plataformas ovaladas de terreno y sprites grandes */
+/* Sombra natural en el suelo y sprites animados bien integrados */
 .sprite-stage {
-  width: 44%; position: relative;
+  width: 46%; position: relative;
   display: flex; align-items: flex-end; justify-content: center;
-  min-height: 132px;
+  min-height: 124px;
 }
 .sprite-stage::before {
   content: '';
-  position: absolute; bottom: 4px; width: 128px; height: 34px;
+  position: absolute; bottom: 4px; width: 105px; height: 22px;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.35) 0%, rgba(15, 23, 42, 0.45) 75%);
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+  background: radial-gradient(ellipse at center, rgba(10, 20, 15, 0.55) 0%, rgba(10, 20, 15, 0) 75%);
   z-index: 1;
 }
 .sprite-stage--player::before {
-  width: 146px; height: 38px; bottom: 0;
+  width: 126px; height: 26px; bottom: 2px;
 }
 
 .poke-sprite {
-  width: 126px; height: 126px; object-fit: contain; image-rendering: pixelated;
+  max-width: 125px; max-height: 118px; width: auto; height: auto;
+  object-fit: contain; image-rendering: pixelated;
   position: relative; z-index: 2; margin-bottom: 10px;
-  filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.42));
-  animation: pokeIdle 2.2s ease-in-out infinite;
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.35));
   transition: transform 0.15s ease, opacity 0.2s ease;
 }
 .sprite-stage--player .poke-sprite {
-  width: 138px; height: 138px; margin-bottom: 4px;
-  animation-delay: -1.1s;
+  max-width: 145px; max-height: 132px; margin-bottom: 6px;
 }
 .poke-sprite--shiny {
-  filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)) drop-shadow(0 6px 6px rgba(0, 0, 0, 0.4));
 }
-
 @keyframes pokeIdle {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
