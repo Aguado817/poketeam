@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e293b" />
+  <title>PokéTeam Gen 1–3</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/battle.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Barra superior persistente -->
+    <header class="top-bar">
+      <div class="top-bar__left">
+        <span id="hud-mode" class="badge badge--mode">Clásico</span>
+        <span id="hud-wave" class="top-bar__title">Menú Principal</span>
+      </div>
+      <div class="top-bar__right">
+        <span id="hud-money" class="pill pill--money hidden">0 ₽</span>
+        <button id="btn-eggs-nav" class="icon-btn" title="Máquina de Huevos" aria-label="Máquina de Huevos">🥚</button>
+        <button id="btn-settings-nav" class="icon-btn" title="Ajustes" aria-label="Ajustes">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Contenedor principal de vistas -->
+    <main class="main-stage">
+      <!-- Vista: Menú Principal -->
+      <section id="view-home" class="view view--active">
+        <div class="home-card">
+          <h1 class="home-title">PokéTeam <span>Gen 1–3</span></h1>
+          <p class="home-subtitle">386 Pokémon · Biomas · Huevos · Sin anuncios</p>
+          <div class="home-actions">
+            <button id="btn-continue-run" class="btn btn--primary btn--lg hidden">Continuar Partida</button>
+            <button id="btn-new-classic" class="btn btn--accent btn--lg">Nueva Partida (Clásico · 200)</button>
+            <button id="btn-new-endless" class="btn btn--secondary btn--lg" disabled>Modo Infinito (Completa Clásico)</button>
+            <button id="btn-open-eggs" class="btn btn--ghost">🥚 Máquina de Huevos (<span id="home-vouchers-count">0</span> vales)</button>
+          </div>
+          <div class="home-stats">
+            <div><strong id="stat-unlocked">9</strong><span>/ 386 Desbloqueados</span></div>
+            <div><strong id="stat-shinies">0</strong><span>Shinies</span></div>
+            <div><strong id="stat-best-wave">0</strong><span>Mejor Oleada</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Vista: Selección de Iniciales (10 pts) -->
+      <section id="view-starter" class="view">
+        <div class="starter-header">
+          <div>
+            <h2>Elige tu equipo</h2>
+            <p class="muted">Presupuesto: <strong id="starter-budget">0 / 10</strong> pts</p>
+          </div>
+          <button id="btn-start-run" class="btn btn--primary" disabled>¡Empezar!</button>
+        </div>
+        <div id="starter-selected-bar" class="selected-bar"></div>
+        <div class="starter-filters">
+          <input id="starter-search" type="search" placeholder="Buscar Pokémon..." />
+          <select id="starter-gen-filter">
+            <option value="all">Todas (Gen 1–3)</option>
+            <option value="1">Gen 1 (Kanto)</option>
+            <option value="2">Gen 2 (Johto)</option>
+            <option value="3">Gen 3 (Hoenn)</option>
+          </select>
+          <label class="toggle-chip">
+            <input id="starter-only-unlocked" type="checkbox" checked />
+            <span>Solo desbloqueados</span>
+          </label>
+        </div>
+        <div id="starter-grid" class="starter-grid"></div>
+      </section>
+
+      <!-- Vista: Combate -->
+      <section id="view-battle" class="view view--battle">
+        <div id="battle-arena" class="battle-arena">
+          <div class="arena-top-info">
+            <span id="arena-biome" class="badge">Pradera</span>
+            <span id="arena-cap" class="badge badge--cap">Cap Nv. 10</span>
+          </div>
+
+          <!-- Enemigo -->
+          <div class="combatant combatant--enemy">
+            <div class="status-card">
+              <div class="status-card__row">
+                <span id="enemy-name" class="poke-name">---</span>
+                <span id="enemy-level" class="poke-lvl">Nv. 5</span>
+              </div>
+              <div id="enemy-hp-track" class="hp-track">
+                <div id="enemy-hp-fill" class="hp-fill"></div>
+                <div id="enemy-shields" class="hp-shields"></div>
+              </div>
+              <div class="status-card__meta">
+                <span id="enemy-status" class="status-pill hidden"></span>
+                <span id="enemy-caught-icon" class="caught-icon hidden" title="Ya capturado">🔴</span>
+              </div>
+            </div>
+            <div class="sprite-stage sprite-stage--enemy">
+              <img id="enemy-sprite" class="poke-sprite" alt="Pokémon enemigo" />
+            </div>
+          </div>
+
+          <!-- Jugador -->
+          <div class="combatant combatant--player">
+            <div class="sprite-stage sprite-stage--player">
+              <img id="player-sprite" class="poke-sprite" alt="Tu Pokémon" />
+            </div>
+            <div class="status-card">
+              <div class="status-card__row">
+                <span id="player-name" class="poke-name">---</span>
+                <span id="player-level" class="poke-lvl">Nv. 5</span>
+              </div>
+              <div class="hp-track">
+                <div id="player-hp-fill" class="hp-fill"></div>
+              </div>
+              <div class="status-card__meta">
+                <span id="player-hp-text" class="hp-text">20/20</span>
+                <span id="player-status" class="status-pill hidden"></span>
+              </div>
+              <div class="exp-track"><div id="player-exp-fill" class="exp-fill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Registro de combate -->
+        <div id="battle-log" class="battle-log" aria-live="polite"></div>
+
+        <!-- Panel de controles táctiles -->
+        <div id="battle-controls" class="battle-controls"></div>
+      </section>
+
+      <!-- Vista: Tienda Post-Combate -->
+      <section id="view-shop" class="view">
+        <div class="shop-header">
+          <div>
+            <h2>Recompensa de Oleada</h2>
+            <p class="muted">Elige 1 objeto gratis o compra curaciones</p>
+          </div>
+          <button id="btn-shop-reroll" class="btn btn--secondary">🎲 Reroll (<span id="shop-reroll-cost">100</span> ₽)</button>
+        </div>
+        <div id="shop-rewards" class="shop-grid"></div>
+        <h3 class="section-label">Tienda rápida (Curación)</h3>
+        <div id="shop-quick-buy" class="quick-buy-grid"></div>
+        <div id="shop-biome-choice" class="biome-choice hidden"></div>
+      </section>
+
+      <!-- Vista: Máquina de Huevos -->
+      <section id="view-eggs" class="view">
+        <div class="panel-header">
+          <h2>🥚 Máquina de Huevos</h2>
+          <button id="btn-close-eggs" class="btn btn--ghost">Volver</button>
+        </div>
+        <div id="eggs-vouchers" class="voucher-grid"></div>
+        <h3 class="section-label">Incubadora (Eclosionan al superar oleadas)</h3>
+        <div id="eggs-incubator" class="incubator-list"></div>
+      </section>
+
+      <!-- Vista: Ajustes -->
+      <section id="view-settings" class="view">
+        <div class="panel-header">
+          <h2>⚙️ Ajustes</h2>
+          <button id="btn-close-settings" class="btn btn--ghost">Volver</button>
+        </div>
+        <div id="settings-body" class="settings-list"></div>
+      </section>
+    </main>
+
+    <!-- Modal genérico (evolución, detalles de Pokémon, eclosión) -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+      <div id="modal-card" class="modal-card"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
