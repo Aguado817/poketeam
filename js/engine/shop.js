@@ -1,0 +1,119 @@
+import { SHOP_ITEMS, RARITY_WEIGHTS } from '../data/items.js';
+import { getNeededEvoItems, applyEvoItemToTeam, getLevelCap, recalcStats } from './progression.js';
+import { state, persist } from '../state.js';
+
+export function getRerollCost(run) {
+  const base = 100 + Math.floor(run.wave / 10) * 80;
+  return base * Math.pow(2, run.rerollsThisShop || 0);
+}
+
+function rollRarity(shinyCount) {
+  const bonus = Math.min(20, shinyCount * 4);
+  const weights = {
+    common: Math.max(30, RARITY_WEIGHTS.common - bonus),
+    rare: RARITY_WEIGHTS.rare + bonus * 0.5,
+    epic: RARITY_WEIGHTS.epic + bonus * 0.35,
+    legendary: RARITY_WEIGHTS.legendary + bonus * 0.15
+  };
+  const total = weights.common + weights.rare + weights.epic + weights.legendary;
+  let r = Math.random() * total;
+  for (const [k, w] of Object.entries(weights)) {
+    r -= w;
+    if (r <= 0) return k;
+  }
+  return 'common';
+}
+
+export function generateShopRewards(run) {
+  const neededEvos = getNeededEvoItems(run.team);
+  const shinyCount = run.team.filter(p => p.shiny).length;
+
+  const pool = SHOP_ITEMS.filter(item => {
+    if (item.unique && item.type === 'map' && run.hasMap) return false;
+    if (item.type === 'shiny_charm' && run.shinyCharms >= item.maxStack) return false;
+    if (item.type === 'evo_item' && !neededEvos.has(item.evoKey)) return false;
+    return true;
+  });
+
+  const rewards = [];
+  const usedIds = new Set();
+
+  while (rewards.length < 3) {
+    const targetRarity = rollRarity(shinyCount);
+    const candidates = pool.filter(i => i.rarity === targetRarity && !usedIds.has(i.id));
+    const fallback = pool.filter(i => !usedIds.has(i.id));
+    const list = candidates.length ? candidates : fallback;
+    if (!list.length) break;
+    const picked = list[Math.floor(Math.random() * list.length)];
+    usedIds.add(picked.id);
+    rewards.push(picked);
+  }
+  return rewards;
+}
+
+export async function applyShopItem(run, item) {
+  const active = run.team[run.activeIndex];
+  const cap = getLevelCap(run.wave, run.mode);
+
+  switch (item.type) {
+    case 'ball':
+      run.balls[item.ballType] = (run.balls[item.ballType] || 0) + item.qty;
+      return `Recibiste ${item.name}.`;
+    case 'heal_team':
+      for (const p of run.team) if (p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + Math.ceil(p.maxHp * item.pct));
+      return 'Tu equipo recuperó PS.';
+    case 'heal_active':
+      if (active && active.hp > 0) active.hp = Math.min(active.maxHp, active.hp + Math.ceil(active.maxHp * item.pct));
+      return `${active.name} recuperó PS.`;
+    case 'revive_one': {
+      const dead = run.team.find(p => p.hp <= 0);
+      if (dead) {
+        dead.hp = Math.max(1, Math.ceil(dead.maxHp * item.pct));
+        return `${dead.name} fue revivido.`;
+      }
+      return 'No había ningún Pokémon debilitado.';
+    }
+    case 'cure_status':
+      for (const p of run.team) p.status = null;
+      return 'Estados alterados curados.';
+    case 'full_restore_team':
+      for (const p of run.team) { p.hp = p.maxHp; p.status = null; }
+      return '¡Todo el equipo restaurado al 100%!';
+    case 'money': {
+      const gain = Math.floor((150 + run.wave * 25) * item.mult);
+      run.money += gain;
+      return `Ganaste ${gain} ₽.`;
+    }
+    case 'candy':
+      if (active && active.level < cap) {
+        active.level = Math.min(cap, active.level + item.levels);
+        recalcStats(active);
+        return `${active.name} subió a Nv. ${active.level}.`;
+      }
+      return `${active.name} ya está en el tope de nivel (${cap}).`;
+    case 'candy_team':
+      for (const p of run.team) {
+        if (p.level < cap) {
+          p.level = Math.min(cap, p.level + item.levels);
+          recalcStats(p);
+        }
+      }
+      return 'Tu equipo ganó niveles.';
+    case 'map':
+      run.hasMap = true;
+      return '¡Conseguiste el Mapa! Ahora eliges el siguiente bioma.';
+    case 'shiny_charm':
+      run.shinyCharms = Math.min(3, (run.shinyCharms || 0) + 1);
+      return `¡Amuleto Iris activado! (${run.shinyCharms}/3)`;
+    case 'voucher':
+      state.profile.vouchers[item.tier] = (state.profile.vouchers[item.tier] || 0) + item.qty;
+      persist();
+      return `Guardaste ${item.name} en tu perfil.`;
+    case 'evo_item': {
+      const msg = await applyEvoItemToTeam(run.team, item.evoKey);
+      return msg || 'Ningún Pokémon pudo usar el objeto.';
+    }
+    default:
+      return 'Objeto aplicado.';
+  }
+}
