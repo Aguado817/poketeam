@@ -51,7 +51,7 @@ export function generateShopRewards(run) {
   return rewards;
 }
 
-export async function applyShopItem(run, item) {
+export async function applyShopItem(run, item, targetIndex = null) {
   const active = run.team[run.activeIndex];
   const cap = getLevelCap(run.wave, run.mode);
 
@@ -62,14 +62,20 @@ export async function applyShopItem(run, item) {
     case 'heal_team':
       for (const p of run.team) if (p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + Math.ceil(p.maxHp * item.pct));
       return 'Tu equipo recuperó PS.';
-    case 'heal_active':
-      if (active && active.hp > 0) active.hp = Math.min(active.maxHp, active.hp + Math.ceil(active.maxHp * item.pct));
-      return `${active.name} recuperó PS.`;
+    case 'heal_active': {
+      const target = targetIndex !== null ? run.team[targetIndex] : active;
+      if (target && target.hp > 0) {
+        target.hp = Math.min(target.maxHp, target.hp + Math.ceil(target.maxHp * item.pct));
+        return `${target.name} recuperó PS.`;
+      }
+      return 'No se pudo curar a ese Pokémon.';
+    }
     case 'revive_one': {
-      const dead = run.team.find(p => p.hp <= 0);
-      if (dead) {
-        dead.hp = Math.max(1, Math.ceil(dead.maxHp * item.pct));
-        return `${dead.name} fue revivido.`;
+      const target = targetIndex !== null ? run.team[targetIndex] : run.team.find(p => p.hp <= 0);
+      if (target && target.hp <= 0) {
+        target.hp = Math.max(1, Math.ceil(target.maxHp * item.pct));
+        target.status = null;
+        return `${target.name} fue revivido.`;
       }
       return 'No había ningún Pokémon debilitado.';
     }
@@ -84,13 +90,15 @@ export async function applyShopItem(run, item) {
       run.money += gain;
       return `Ganaste ${gain} ₽.`;
     }
-    case 'candy':
-      if (active && active.level < cap) {
-        active.level = Math.min(cap, active.level + item.levels);
-        recalcStats(active);
-        return `${active.name} subió a Nv. ${active.level}.`;
+    case 'candy': {
+      const target = targetIndex !== null ? run.team[targetIndex] : active;
+      if (target && target.level < cap) {
+        target.level = Math.min(cap, target.level + item.levels);
+        recalcStats(target);
+        return `${target.name} subió a Nv. ${target.level}.`;
       }
-      return `${active.name} ya está en el tope de nivel (${cap}).`;
+      return `${target?.name || 'Tu Pokémon'} ya está en el tope de nivel (${cap}).`;
+    }
     case 'candy_team':
       for (const p of run.team) {
         if (p.level < cap) {
