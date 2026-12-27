@@ -28,16 +28,13 @@
 
 /* ====== PORTADA POKÉMON MODERNA ====== */
 .view--home {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
   padding: 10px 14px 14px;
   background:
     linear-gradient(180deg, rgba(7, 16, 34, 0.22) 0%, rgba(7, 16, 34, 0.12) 52%, rgba(7, 16, 34, 0.88) 100%),
-    url('../assets/home-bg.jpg') center top/cover no-repeat;
+    url('../assets/home-bg.jpg') center top / cover no-repeat;
 }
 
-/* Centra el logo y el título en el espacio libre entre los Pokémon */
 .home-hero {
   margin: auto 0;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
@@ -126,7 +123,6 @@
   align-items: center;
   justify-content: center;
 }
-/* Si no hay partida guardada, Nueva Partida ocupa todo el ancho superior */
 #btn-continue-run.hidden + #btn-new-classic {
   grid-column: 1 / -1;
 }
@@ -144,57 +140,6 @@
 .stat-box--shiny strong { color: #fde047; }
 .stat-box--wave strong { color: #4ade80; }
 .stat-box span { font-size: 0.66rem; color: var(--muted); font-weight: 600; }
-
-
-/* Barra directa de cuenta en la nube */
-.home-cloud-bar {
-  width: 100%;
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: rgba(12, 26, 52, 0.78);
-  backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(56, 189, 248, 0.45);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
-  color: #e0f2fe;
-  text-align: left;
-  transition: transform 0.08s ease, border-color 0.15s ease;
-}
-.home-cloud-bar:active { transform: scale(0.98); }
-.home-cloud-bar--connected {
-  border-color: rgba(74, 222, 128, 0.55);
-  background: rgba(12, 42, 34, 0.78);
-}
-.home-cloud-bar__icon { font-size: 1.15rem; }
-.home-cloud-bar__text {
-  flex: 1; font-size: 0.84rem; font-weight: 700;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.home-cloud-bar__arrow { font-size: 1.2rem; opacity: 0.75; }
-
-.home-card {
-  background: rgba(14, 28, 56, 0.78);
-  backdrop-filter: blur(10px);
-  border: 1.5px solid rgba(148, 197, 255, 0.28);
-  border-radius: 20px; padding: 16px;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
-  display: flex; flex-direction: column; gap: 14px;
-}
-.home-actions { display: flex; flex-direction: column; gap: 10px; }
-
-.home-stats {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
-  padding-top: 12px; border-top: 1px solid rgba(148, 197, 255, 0.2);
-}
-.stat-box {
-  background: rgba(9, 21, 43, 0.7);
-  border: 1px solid rgba(148, 197, 255, 0.18);
-  border-radius: 12px; padding: 9px 6px; text-align: center;
-}
-.stat-box strong { display: block; font-size: 1.3rem; color: #38bdf8; line-height: 1.1; }
-.stat-box--shiny strong { color: #fde047; }
-.stat-box--wave strong { color: #4ade80; }
-.stat-box span { font-size: 0.72rem; color: var(--muted); font-weight: 600; }
 
 /* ====== SELECCIÓN DE EQUIPO (TARJETAS COLECCIONABLES) ====== */
 .starter-header, .shop-header, .panel-header {
