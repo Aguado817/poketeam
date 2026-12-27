@@ -1,10 +1,12 @@
 import { state, initState, syncOnLogin, persist } from './state.js';
-import { initCloud } from './cloud.js';
+import { initCloud, getCloudUser } from './cloud.js';
+import { getSpriteUrl } from './data/pokedex.js';
 import { openStarterSelect } from './ui/starterSelect.js';
 import { configureBattleCallbacks, startWaveBattle } from './ui/battleView.js';
 import { renderShopView } from './ui/shopView.js';
 import { renderEggsView } from './ui/eggsView.js';
 import { renderSettingsView } from './ui/settingsView.js';
+
 
 let prevView = 'home';
 
