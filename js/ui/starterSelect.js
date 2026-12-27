@@ -1,14 +1,26 @@
 import { BASE_STARTER_IDS, getGen, getSpriteUrl } from '../data/pokedex.js';
 import { state, getEffectiveCost, createNewRun, persist } from '../state.js';
 import { createPokemonInstance } from '../engine/progression.js';
+import { getAllPokemonNames } from '../api/pokeapi.js';
 
 let selectedIds = [];
 let targetMode = 'classic';
+let pokemonNames = {};
 
-export function openStarterSelect(mode, onRunStarted) {
+export async function openStarterSelect(mode, onRunStarted) {
   targetMode = mode;
   selectedIds = [];
   renderStarterView(onRunStarted);
+  if (!Object.keys(pokemonNames).length) {
+    try {
+      pokemonNames = await getAllPokemonNames();
+      renderStarterView(onRunStarted);
+    } catch { /* si falla red, mantiene #id */ }
+  }
+}
+
+function getPokeLabel(id) {
+  return pokemonNames[id] || `#${id}`;
 }
 
 function getTotalCost() {
@@ -34,8 +46,8 @@ function renderStarterView(onRunStarted) {
           const entry = state.profile.unlocked[id];
           const src = getSpriteUrl(id, { shiny: entry?.shiny });
           return `<button class="badge" data-remove="${id}" title="Quitar">
-            <img src="${src}" width="28" height="28" style="image-rendering:pixelated" />
-            #${id} (${getEffectiveCost(id)}p) ✕
+            <img src="${src}" width="26" height="26" style="image-rendering:pixelated;object-fit:contain" />
+            ${getPokeLabel(id)} (${getEffectiveCost(id)}p) ✕
           </button>`;
         }).join('')
       : '<span class="muted">Toca tus Pokémon desbloqueados para añadirlos (máx. 10 pts)</span>';
@@ -59,7 +71,10 @@ function renderStarterView(onRunStarted) {
       const isUnlocked = Boolean(state.profile.unlocked[id]);
       if (unlockedOnly && !isUnlocked) return false;
       if (gen !== 'all' && String(getGen(id)) !== gen) return false;
-      if (q && !String(id).includes(q)) return false;
+      if (q) {
+        const name = getPokeLabel(id).toLowerCase();
+        if (!name.includes(q) && !String(id).includes(q)) return false;
+      }
       return true;
     });
 
@@ -75,8 +90,8 @@ function renderStarterView(onRunStarted) {
         <div class="starter-card ${!isUnlocked ? 'starter-card--locked' : ''} ${isSelected ? 'starter-card--selected' : ''}" data-id="${id}">
           <span class="starter-cost">${cost}p</span>
           ${entry?.shiny ? '<span class="starter-shiny-star" title="Shiny desbloqueado">✨</span>' : ''}
-          <img src="${src}" loading="lazy" alt="#${id}" />
-          <strong>#${id}</strong>
+          <img src="${src}" loading="lazy" alt="${getPokeLabel(id)}" />
+          <strong style="font-size:0.86rem">${getPokeLabel(id)}</strong>
           ${isUnlocked ? `<span class="muted" style="font-size:0.72rem">🍬 ${entry.candies || 0}</span>` : '<span class="muted" style="font-size:0.72rem">Bloqueado</span>'}
           ${canReduce ? `<button class="btn btn--secondary" style="padding:2px 6px;font-size:0.7rem" data-reduce="${id}">-1p (10🍬)</button>` : ''}
         </div>
@@ -139,7 +154,7 @@ function renderStarterView(onRunStarted) {
       alert('Error cargando Pokémon desde PokéAPI. Revisa tu conexión.');
       console.error(err);
     } finally {
-      startBtn.textContent = '¡Empezar!';
+      startBtn.textContent = '¡A combatir!';
       startBtn.disabled = selectedIds.length === 0;
     }
   };
