@@ -53,6 +53,23 @@ function renderHome() {
   const endlessBtn = document.getElementById('btn-new-endless');
   endlessBtn.disabled = !p.classicCleared;
   endlessBtn.textContent = p.classicCleared ? 'Modo Infinito' : 'Modo Infinito (Completa Clásico)';
+
+  const matchups = [[6, 9], [248, 149], [384, 382], [254, 257], [376, 373], [94, 65]];
+  const [leftId, rightId] = matchups[Math.floor(Math.random() * matchups.length)];
+  const leftImg = document.getElementById('home-poke-left');
+  const rightImg = document.getElementById('home-poke-right');
+  if (leftImg && !leftImg.src) leftImg.src = getSpriteUrl(leftId);
+  if (rightImg && !rightImg.src) rightImg.src = getSpriteUrl(rightId);
+
+  const cloudBar = document.getElementById('btn-home-cloud');
+  const cloudText = document.getElementById('home-cloud-text');
+  const user = getCloudUser();
+  if (cloudBar && cloudText) {
+    cloudBar.classList.toggle('home-cloud-bar--connected', Boolean(user));
+    cloudText.textContent = user
+      ? `Guardado en la nube · ${user.email}`
+      : 'Inicia sesión o crea cuenta para guardar';
+  }
 }
 
 function showModal(html) {
@@ -191,3 +208,4 @@ function bootstrap() {
 }
 
 bootstrap();
+
