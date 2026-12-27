@@ -70,9 +70,29 @@ export function renderBattleState() {
   const enemy = run.battle.enemies[run.battle.enemyIndex];
 
   const arenaEl = document.getElementById('battle-arena');
-arenaEl.style.background = `url('assets/biomes/${biome.id}.jpeg') center/cover no-repeat, ${biome.bg}`;
+  arenaEl.style.background = `url('assets/biomes/${biome.id}.png') center/cover no-repeat, url('assets/biomes/${biome.id}.jpg') center/cover no-repeat, ${biome.bg}`;
   document.getElementById('arena-biome').textContent = biome.name;
   document.getElementById('arena-cap').textContent = `Cap Nv. ${getLevelCap(run.wave, run.mode)}`;
+
+  // Etiqueta de entrenador en la placa rival
+  const enemyCard = document.getElementById('enemy-name')?.closest('.status-card');
+  if (enemyCard) {
+    let trainerTag = document.getElementById('enemy-trainer-tag');
+    if (!trainerTag) {
+      trainerTag = document.createElement('div');
+      trainerTag.id = 'enemy-trainer-tag';
+      trainerTag.className = 'trainer-tag hidden';
+      enemyCard.prepend(trainerTag);
+    }
+    if (run.battle.isTrainer) {
+      const remaining = run.battle.enemies.length - run.battle.enemyIndex;
+      const ballsLeft = '🔴'.repeat(Math.max(1, remaining));
+      trainerTag.textContent = `🧢 ${run.battle.trainerName || 'Entrenador'} · ${ballsLeft}`;
+      trainerTag.classList.remove('hidden');
+    } else {
+      trainerTag.classList.add('hidden');
+    }
+  }
 
   // Enemigo
   document.getElementById('enemy-name').textContent = `${enemy.shiny ? '✨ ' : ''}${enemy.name}`;
@@ -133,14 +153,17 @@ function renderControls() {
   }
 
   if (subMenu === 'main') {
+    const isTrainer = Boolean(run.battle?.isTrainer);
     box.innerHTML = `
       <button class="btn btn--primary" id="act-fight">⚔️ Atacar</button>
-      <button class="btn btn--accent" id="act-catch">🔴 Capturar</button>
+      <button class="btn btn--accent" id="act-catch" ${isTrainer ? 'disabled' : ''}>${isTrainer ? '🚫 Entrenador' : '🔴 Capturar'}</button>
       <button class="btn btn--secondary" id="act-team">👥 Equipo (${run.team.filter(p => p.hp > 0).length}/${run.team.length})</button>
       <button class="btn btn--ghost" id="act-home">🏠 Menú</button>
     `;
     document.getElementById('act-fight').onclick = () => { subMenu = 'moves'; renderControls(); };
-    document.getElementById('act-catch').onclick = () => { subMenu = 'balls'; renderControls(); };
+    if (!isTrainer) {
+      document.getElementById('act-catch').onclick = () => { subMenu = 'balls'; renderControls(); };
+    }
     document.getElementById('act-team').onclick = () => { subMenu = 'team'; renderControls(); };
     document.getElementById('act-home').onclick = () => callbacks.onGoHome?.();
     return;
