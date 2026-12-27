@@ -33,7 +33,7 @@
 .combatant--enemy { align-items: flex-start; margin-top: 4px; }
 .combatant--player { align-items: flex-end; margin-bottom: 2px; }
 
-/* Placas de vida estilo Pokémon moderno (claras, limpias y muy legibles) */
+/* Placas de vida estilo Pokémon moderno */
 .status-card {
   width: 55%;
   background: rgba(248, 250, 252, 0.95);
@@ -50,6 +50,16 @@
 .status-card--player {
   border-right: 5px solid #3b82f6;
   border-top-left-radius: 22px;
+}
+
+.trainer-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.7rem; font-weight: 800;
+  background: #dc2626; color: #ffffff;
+  padding: 2px 8px; border-radius: 6px;
+  margin-bottom: 5px;
+  max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
 .status-card__row, .status-card__meta {
@@ -140,12 +150,6 @@
   filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)) drop-shadow(0 5px 5px rgba(0, 0, 0, 0.4));
 }
 
-
-
-@keyframes pokeIdle {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
 .anim-hit { animation: hitShake 0.28s ease !important; }
 @keyframes hitShake {
   0%, 100% { transform: translateX(0); }
