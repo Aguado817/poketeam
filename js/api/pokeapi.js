@@ -28,7 +28,7 @@ function getEsName(namesArr, fallback) {
 }
 
 export async function getPokemonSpeciesData(id) {
-  const cacheKey = `pt_poke_v1_${id}`;
+  const cacheKey = `pt_poke_v2_${id}`;
   if (memCache.has(cacheKey)) return memCache.get(cacheKey);
   try {
     const saved = localStorage.getItem(cacheKey);
