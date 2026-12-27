@@ -1,6 +1,5 @@
 import { state, initState, syncOnLogin, persist } from './state.js';
 import { initCloud, getCloudUser } from './cloud.js';
-import { getSpriteUrl } from './data/pokedex.js';
 import { openStarterSelect } from './ui/starterSelect.js';
 import { configureBattleCallbacks, startWaveBattle } from './ui/battleView.js';
 import { renderShopView } from './ui/shopView.js';
@@ -53,13 +52,6 @@ function renderHome() {
   const endlessBtn = document.getElementById('btn-new-endless');
   endlessBtn.disabled = !p.classicCleared;
   endlessBtn.textContent = p.classicCleared ? 'Modo Infinito' : 'Modo Infinito (Completa Clásico)';
-
-  const matchups = [[6, 9], [248, 149], [384, 382], [254, 257], [376, 373], [94, 65]];
-  const [leftId, rightId] = matchups[Math.floor(Math.random() * matchups.length)];
-  const leftImg = document.getElementById('home-poke-left');
-  const rightImg = document.getElementById('home-poke-right');
-  if (leftImg && !leftImg.src) leftImg.src = getSpriteUrl(leftId);
-  if (rightImg && !rightImg.src) rightImg.src = getSpriteUrl(rightId);
 
   const cloudBar = document.getElementById('btn-home-cloud');
   const cloudText = document.getElementById('home-cloud-text');
