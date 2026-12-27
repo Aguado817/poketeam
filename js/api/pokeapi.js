@@ -144,3 +144,32 @@ export async function getLevelEvolution(currentId, currentLevel, evoChainUrl) {
   }
   return null;
 }
+
+export async function getAllPokemonNames() {
+  const cacheKey = 'pt_names_v1';
+  if (memCache.has(cacheKey)) return memCache.get(cacheKey);
+  try {
+    const saved = localStorage.getItem(cacheKey);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      memCache.set(cacheKey, parsed);
+      return parsed;
+    }
+  } catch { /* ignorar */ }
+
+  const res = await fetch(`${API_BASE}/pokemon?limit=386`);
+  const data = await res.json();
+  const special = {
+    'nidoran-f': 'Nidoran♀', 'nidoran-m': 'Nidoran♂', 'farfetchd': "Farfetch'd",
+    'mr-mime': 'Mr. Mime', 'ho-oh': 'Ho-Oh', 'deoxys-normal': 'Deoxys'
+  };
+  const map = {};
+  data.results.forEach((p, idx) => {
+    const id = idx + 1;
+    map[id] = special[p.name] || (p.name.charAt(0).toUpperCase() + p.name.slice(1));
+  });
+
+  memCache.set(cacheKey, map);
+  try { localStorage.setItem(cacheKey, JSON.stringify(map)); } catch { /* ignorar */ }
+  return map;
+}
