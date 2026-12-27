@@ -80,9 +80,9 @@ export function getBaseCost(id) {
 }
 
 export function getSpriteUrl(id, { back = false, shiny = false } = {}) {
-  const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
-  if (back && shiny) return `${base}/back/shiny/${id}.png`;
-  if (back) return `${base}/back/${id}.png`;
-  if (shiny) return `${base}/shiny/${id}.png`;
-  return `${base}/${id}.png`;
+  const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown';
+  if (back && shiny) return `${base}/back/shiny/${id}.gif`;
+  if (back) return `${base}/back/${id}.gif`;
+  if (shiny) return `${base}/shiny/${id}.gif`;
+  return `${base}/${id}.gif`;
 }
