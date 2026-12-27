@@ -1,62 +1,167 @@
 :root {
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --surface-2: #273449;
-  --border: #334155;
-  --text: #f1f5f9;
-  --muted: #94a3b8;
+  --bg: #0c1830;
+  --bg-deep: #071022;
+  --surface: #15284b;
+  --surface-2: #1d3561;
+  --border: rgba(148, 197, 255, 0.22);
+  --text: #f8fafc;
+  --muted: #9db7dc;
+
+  --poke-red: #ef4444;
+  --poke-red-dark: #b91c1c;
+  --poke-blue: #3b82f6;
+  --poke-blue-dark: #1d4ed8;
+  --poke-gold: #facc15;
+  --poke-gold-dark: #ca8a04;
+  --poke-green: #22c55e;
+  --poke-green-dark: #15803d;
+
   --primary: #38bdf8;
   --accent: #34d399;
   --danger: #f87171;
   --warn: #fbbf24;
   --epic: #c084fc;
   --legend: #fb923c;
-  --radius: 12px;
+  --radius: 16px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
 html, body {
   height: 100%;
-  background: var(--bg);
+  background: radial-gradient(circle at 50% 0%, #1a376b 0%, var(--bg-deep) 75%);
   color: var(--text);
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   font-size: 15px;
   overflow: hidden;
 }
 
+h1, h2, h3, .top-bar__title, .btn, .poke-name, .poke-lvl {
+  font-family: 'Outfit', system-ui, sans-serif;
+}
+
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: none; background: none; }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.35); }
 .hidden { display: none !important; }
-.muted { color: var(--muted); font-size: 0.88rem; }
+.muted { color: var(--muted); font-size: 0.86rem; }
 
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 10px 14px; border-radius: 10px; font-weight: 600;
-  transition: transform 0.08s ease, opacity 0.15s ease;
+/* Corrección de contraste en selects e inputs */
+select, input[type="search"], input[type="email"], input[type="password"] {
+  background: #0d1d3a !important;
+  color: var(--text) !important;
+  border: 1.5px solid rgba(148, 197, 255, 0.3) !important;
+  border-radius: 10px;
+  padding: 8px 12px;
+  outline: none;
 }
-.btn:active:not(:disabled) { transform: scale(0.97); }
-.btn--lg { width: 100%; padding: 13px 16px; font-size: 1rem; }
-.btn--primary { background: var(--primary); color: #0b1220; }
-.btn--accent { background: var(--accent); color: #06281e; }
-.btn--secondary { background: var(--surface-2); border: 1px solid var(--border); }
-.btn--danger { background: var(--danger); color: #2b0909; }
-.btn--ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+select:focus, input:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+select option {
+  background: #0f2140;
+  color: #f8fafc;
+}
+
+/* Botones modernos estilo Nintendo Switch / TCG Pocket (con relieve 3D) */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 11px 16px; border-radius: 14px; font-weight: 700; letter-spacing: 0.01em;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+  position: relative;
+}
+.btn:active:not(:disabled) { transform: translateY(2px); }
+.btn--lg { width: 100%; padding: 14px 18px; font-size: 1.02rem; }
+
+.btn--pokeball {
+  background: linear-gradient(180deg, #ff5959 0%, #e11d48 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #9f1239, 0 8px 18px rgba(225, 29, 72, 0.35);
+}
+.btn--pokeball:active:not(:disabled) { box-shadow: 0 1px 0 #9f1239; }
+
+.btn--gold {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: #291802;
+  box-shadow: 0 4px 0 #b45309, 0 8px 16px rgba(245, 158, 11, 0.3);
+}
+.btn--gold:active:not(:disabled) { box-shadow: 0 1px 0 #b45309; }
+
+.btn--egg {
+  background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #1e40af, 0 8px 16px rgba(37, 99, 235, 0.3);
+}
+.btn--egg:active:not(:disabled) { box-shadow: 0 1px 0 #1e40af; }
+
+.btn--primary {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #075985;
+}
+.btn--primary:active:not(:disabled) { box-shadow: 0 1px 0 #075985; }
+
+.btn--accent {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  color: #052e16;
+  box-shadow: 0 4px 0 #166534;
+}
+.btn--accent:active:not(:disabled) { box-shadow: 0 1px 0 #166534; }
+
+.btn--secondary {
+  background: linear-gradient(180deg, #243f70 0%, #182c52 100%);
+  color: #e2eeff;
+  border: 1px solid rgba(148, 197, 255, 0.28);
+  box-shadow: 0 3px 0 #0c1933;
+}
+.btn--secondary:active:not(:disabled) { box-shadow: 0 1px 0 #0c1933; }
+
+.btn--danger {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #991b1b;
+}
+
+.btn--ghost {
+  background: rgba(15, 33, 64, 0.65);
+  border: 1.5px solid rgba(148, 197, 255, 0.3);
+  color: var(--text);
+}
 
 .icon-btn {
-  width: 36px; height: 36px; border-radius: 9px;
-  background: var(--surface-2); border: 1px solid var(--border);
-  display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem;
+  width: 38px; height: 38px; border-radius: 12px;
+  background: linear-gradient(180deg, #243f70 0%, #16294c 100%);
+  border: 1px solid rgba(148, 197, 255, 0.28);
+  box-shadow: 0 3px 0 #0c1933;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem;
+  transition: transform 0.08s ease;
 }
+.icon-btn:active { transform: translateY(2px); }
 
 .badge, .pill {
-  display: inline-flex; align-items: center; padding: 3px 8px;
-  border-radius: 999px; font-size: 0.78rem; font-weight: 600;
-  background: var(--surface-2); border: 1px solid var(--border);
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px;
+  border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+  background: rgba(15, 33, 64, 0.85); border: 1px solid rgba(148, 197, 255, 0.28);
 }
-.badge--mode { color: var(--accent); }
-.badge--cap { color: var(--warn); }
-.pill--money { color: var(--warn); }
+.badge--mode {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+.badge--cap {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(250, 204, 21, 0.55);
+  color: var(--poke-gold);
+}
+.pill--money {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #1f1102;
+}
 
-.section-label { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 14px 0 8px; }
+.section-label {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.82rem; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.07em; color: #7dd3fc; margin: 12px 0 6px;
+}
