@@ -69,7 +69,8 @@ export function renderBattleState() {
   const player = run.team[run.activeIndex];
   const enemy = run.battle.enemies[run.battle.enemyIndex];
 
-  document.getElementById('battle-arena').style.background = biome.bg;
+  const arenaEl = document.getElementById('battle-arena');
+arenaEl.style.background = `url('assets/biomes/${biome.id}.jpeg') center/cover no-repeat, ${biome.bg}`;
   document.getElementById('arena-biome').textContent = biome.name;
   document.getElementById('arena-cap').textContent = `Cap Nv. ${getLevelCap(run.wave, run.mode)}`;
 
