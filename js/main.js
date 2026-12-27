@@ -123,7 +123,10 @@ function initEvents() {
     showView(prevView);
     if (prevView === 'home') renderHome();
   };
-
+  document.getElementById('btn-home-cloud').onclick = () => {
+    showView('settings');
+    renderSettingsView(() => { renderHome(); updateHud(); });
+  };
   configureBattleCallbacks({
     onHudUpdate: updateHud,
     onGoHome: () => { renderHome(); showView('home'); },
