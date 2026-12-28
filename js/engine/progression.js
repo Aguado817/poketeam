@@ -1,5 +1,6 @@
 import { getPokemonSpeciesData, getMoveData, getLevelEvolution } from '../api/pokeapi.js';
 import { SPECIAL_EVOS } from '../data/pokedex.js';
+import { savePokemonProgress } from '../state.js';
 
 export function getLevelCap(wave, mode = 'classic') {
   const block = Math.ceil(wave / 10);
@@ -40,7 +41,11 @@ async function pickInitialMoves(speciesData, level) {
   return moves.slice(0, 4);
 }
 
-export async function createPokemonInstance(speciesId, level, { shiny = false, iv = null, shields = 0 } = {}) {
+export async function createPokemonInstance(
+  speciesId,
+  level,
+  { shiny = false, iv = null, shields = 0, originId = null, evoStage = 0 } = {}
+) {
   const data = await getPokemonSpeciesData(speciesId);
   const finalIv = iv ?? Math.floor(Math.random() * 32);
   const maxHp = calcStat(data.stats.hp, level, finalIv, true);
@@ -48,6 +53,8 @@ export async function createPokemonInstance(speciesId, level, { shiny = false, i
 
   return {
     uid: `${speciesId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    originId: originId ?? data.id,
+    evoStage: evoStage || 0,
     speciesId: data.id,
     name: data.name,
     types: data.types,
@@ -88,6 +95,7 @@ export async function evolvePokemon(poke, targetSpeciesId) {
   const newData = await getPokemonSpeciesData(targetSpeciesId);
   const oldName = poke.name;
   poke.speciesId = newData.id;
+  poke.evoStage = (poke.evoStage || 0) + 1;
   poke.name = newData.name;
   poke.types = newData.types;
   poke.baseStats = newData.stats;
@@ -103,6 +111,8 @@ export async function evolvePokemon(poke, targetSpeciesId) {
     if (poke.moves.length < 4) poke.moves.push(newest);
     else poke.moves[0] = newest;
   }
+
+  savePokemonProgress(poke);
   return `${oldName} evolucionó a ${poke.name}!`;
 }
 
@@ -118,8 +128,10 @@ export async function grantExpToTeam(run, defeatedEnemy, isTrainer) {
     const gain = Math.max(10, Math.floor(baseGain * share));
     p.exp += gain;
 
+    let leveledUp = false;
     while (p.level < cap && p.exp >= expForLevel(p.level + 1)) {
       p.level += 1;
+      leveledUp = true;
       recalcStats(p);
       logs.push(`${p.name} subió al nivel ${p.level}!`);
 
@@ -128,6 +140,10 @@ export async function grantExpToTeam(run, defeatedEnemy, isTrainer) {
         const evoMsg = await evolvePokemon(p, evoId);
         logs.push(evoMsg);
       }
+    }
+
+    if (leveledUp) {
+      savePokemonProgress(p);
     }
   }
   return logs;
