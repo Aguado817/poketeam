@@ -136,6 +136,15 @@
   border: 1px solid rgba(148, 197, 255, 0.18);
   border-radius: 10px; padding: 5px 4px; text-align: center;
 }
+.stat-box--clickable {
+  cursor: pointer;
+  border-color: rgba(56, 189, 248, 0.45);
+  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.stat-box--clickable:active {
+  transform: scale(0.96);
+  background: rgba(20, 48, 92, 0.85);
+}
 .stat-box strong { display: block; font-size: 1rem; color: #38bdf8; line-height: 1.1; }
 .stat-box--shiny strong { color: #fde047; }
 .stat-box--wave strong { color: #4ade80; }
@@ -184,7 +193,7 @@
   box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.4), 0 8px 18px rgba(34, 197, 94, 0.25);
 }
 .starter-card img {
-  width: 72px; height: 72px; image-rendering: pixelated;
+  width: 72px; height: 72px; image-rendering: pixelated; object-fit: contain;
   filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4));
 }
 .starter-cost {
@@ -194,6 +203,78 @@
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 .starter-shiny-star { position: absolute; top: 6px; right: 6px; font-size: 0.9rem; }
+
+/* Selector de Shiny en la tarjeta */
+.starter-shiny-toggle {
+  position: absolute; top: 5px; right: 5px;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(148, 197, 255, 0.35);
+  background: rgba(9, 21, 43, 0.78);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.82rem; line-height: 1;
+  filter: grayscale(1); opacity: 0.6;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+.starter-shiny-toggle--on {
+  filter: none; opacity: 1;
+  border-color: #fde047;
+  background: rgba(250, 204, 21, 0.24);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.55);
+}
+.starter-shiny-toggle:active { transform: scale(0.9); }
+
+/* ====== POKÉDEX COMPLETA (1–386) ====== */
+.pokedex-pills {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+}
+.pokedex-pill {
+  padding: 7px 4px;
+  border-radius: 10px;
+  font-size: 0.74rem; font-weight: 700;
+  background: #14284c;
+  border: 1.5px solid rgba(148, 197, 255, 0.22);
+  color: var(--muted);
+  cursor: pointer;
+}
+.pokedex-pill--active {
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+.pokedex-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px; padding-bottom: 18px;
+}
+.pokedex-card {
+  position: relative;
+  background: linear-gradient(160deg, #1b3461 0%, #112242 100%);
+  border: 1.5px solid rgba(148, 197, 255, 0.24);
+  border-radius: 14px; padding: 18px 6px 8px;
+  text-align: center; display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.pokedex-card--shiny {
+  border-color: rgba(250, 204, 21, 0.65);
+  cursor: pointer;
+}
+.pokedex-card--missing {
+  opacity: 0.42;
+}
+.pokedex-card--missing img {
+  filter: brightness(0) invert(0.18);
+}
+.pokedex-card img {
+  width: 60px; height: 60px; image-rendering: pixelated; object-fit: contain;
+}
+.pokedex-num {
+  position: absolute; top: 5px; left: 6px;
+  font-size: 0.64rem; font-weight: 800; color: var(--muted);
+}
+.pokedex-shiny-badge {
+  position: absolute; top: 4px; right: 6px; font-size: 0.78rem;
+}
 
 /* ====== TIENDA, HUEVOS Y AJUSTES ====== */
 .shop-grid, .voucher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
