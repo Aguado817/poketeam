@@ -107,6 +107,17 @@ function initEvents() {
     showView(prevView);
     if (prevView === 'home') renderHome();
   };
+  const pokedexBox = document.getElementById('stat-unlocked')?.closest('.stat-box');
+  if (pokedexBox) {
+    pokedexBox.classList.add('stat-box--clickable');
+    pokedexBox.onclick = () => {
+      openPokedexView(() => {
+        showView('home');
+        renderHome();
+      });
+      showView('pokedex');
+    };
+  }
 
   document.getElementById('btn-settings-nav').onclick = () => {
     showView('settings');
