@@ -1,6 +1,5 @@
 import { BIOMES } from '../data/biomes.js';
 import { TYPE_COLORS, TYPE_NAMES_ES } from '../data/types.js';
-import { state, persist } from '../state.js';
 import { generateWaveBattle, executeMove, applyEndOfTurnStatus, pickEnemyMove } from '../engine/battle.js';
 import { attemptCapture } from '../engine/capture.js';
 import { grantExpToTeam, getLevelCap } from '../engine/progression.js';
