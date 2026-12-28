@@ -103,7 +103,7 @@ function renderPokedexGrid() {
   const ids = [];
   for (let id = 1; id <= 386; id++) {
     const info = index.get(id);
-    const isCaught = Boolean(info);
+    const isCaught = Boolean(info && (info.normal || info.shiny));
     if (statusFilter === 'caught' && !isCaught) continue;
     if (statusFilter === 'missing' && isCaught) continue;
     if (statusFilter === 'shiny' && !info?.shiny) continue;
@@ -121,25 +121,32 @@ function renderPokedexGrid() {
 
   grid.innerHTML = ids.map(id => {
     const info = index.get(id);
-    const isCaught = Boolean(info);
-    const isShiny = Boolean(info?.shiny);
-    const showShiny = isShiny && !previewNormalIds.has(id);
+    const hasNormal = Boolean(info?.normal);
+    const hasShiny = Boolean(info?.shiny);
+    const hasBoth = hasNormal && hasShiny;
+    const isCaught = hasNormal || hasShiny;
+    const showShiny = hasShiny && (!hasNormal || !previewNormalIds.has(id));
     const name = pokemonNames[id] || `#${id}`;
     const numStr = `#${String(id).padStart(3, '0')}`;
     const src = getSpriteUrl(id, { shiny: showShiny });
 
+    let statusText = 'Falta';
+    if (hasBoth) statusText = 'Normal + ✨';
+    else if (hasShiny) statusText = 'Solo ✨';
+    else if (hasNormal) statusText = 'Normal';
+
     return `
-      <div class="pokedex-card ${!isCaught ? 'pokedex-card--missing' : ''} ${isShiny ? 'pokedex-card--shiny' : ''}" data-dex-id="${id}">
+      <div class="pokedex-card ${!isCaught ? 'pokedex-card--missing' : ''} ${hasShiny ? 'pokedex-card--shiny' : ''}" data-dex-id="${id}" data-has-both="${hasBoth ? '1' : '0'}">
         <span class="pokedex-num">${numStr}</span>
-        ${isShiny ? `<span class="pokedex-shiny-badge" title="Toca para alternar normal/shiny">${showShiny ? '✨' : '⚪'}</span>` : ''}
+        ${hasShiny ? `<span class="pokedex-shiny-badge" title="${hasBoth ? 'Toca para alternar Normal/Shiny' : 'Solo versión Shiny'}">${showShiny ? '✨' : '⚪'}</span>` : ''}
         <img src="${src}" loading="lazy" alt="${name}" />
         <strong style="font-size:0.8rem">${name}</strong>
-        <span class="muted" style="font-size:0.68rem">${isCaught ? (info.level ? `Nv.${info.level}` : 'Registrado') : 'Falta'}</span>
+        <span class="muted" style="font-size:0.68rem">${statusText}</span>
       </div>
     `;
   }).join('');
 
-  grid.querySelectorAll('.pokedex-card--shiny').forEach(card => {
+  grid.querySelectorAll('.pokedex-card[data-has-both="1"]').forEach(card => {
     card.onclick = () => {
       const id = Number(card.dataset.dexId);
       if (previewNormalIds.has(id)) previewNormalIds.delete(id);
