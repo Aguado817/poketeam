@@ -5,6 +5,7 @@ import { configureBattleCallbacks, startWaveBattle } from './ui/battleView.js';
 import { renderShopView } from './ui/shopView.js';
 import { renderEggsView } from './ui/eggsView.js';
 import { renderSettingsView } from './ui/settingsView.js';
+import { openPokedexView } from './ui/pokedexView.js';
 
 
 let prevView = 'home';
