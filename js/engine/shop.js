@@ -1,5 +1,8 @@
 import { SHOP_ITEMS, RARITY_WEIGHTS } from '../data/items.js';
-import { getNeededEvoItems, applyEvoItemToTeam, getLevelCap, recalcStats, learnMovesForLevelRange } from './progression.js';
+import {
+  getNeededEvoItems, applyEvoItemToTeam, getLevelCap,
+  recalcStats, learnMovesForLevelRange, checkAndApplyLevelEvolution
+} from './progression.js';
 import { state, persist, savePokemonProgress } from '../state.js';
 
 export function getRerollCost(run) {
@@ -97,22 +100,36 @@ export async function applyShopItem(run, item, targetIndex = null) {
         target.level = Math.min(cap, target.level + item.levels);
         recalcStats(target);
         await learnMovesForLevelRange(target, prevLevel + 1, target.level);
+        const evoLogs = await checkAndApplyLevelEvolution(target);
         savePokemonProgress(target);
-        return `${target.name} subió a Nv. ${target.level}.`;
+        return evoLogs.length
+          ? `${target.name} subió a Nv. ${target.level}. ${evoLogs.join(' ')}`
+          : `${target.name} subió a Nv. ${target.level}.`;
+      }
+      if (target) {
+        const evoLogs = await checkAndApplyLevelEvolution(target);
+        if (evoLogs.length) return evoLogs.join(' ');
       }
       return `${target?.name || 'Tu Pokémon'} ya está en el tope de nivel (${cap}).`;
     }
-    case 'candy_team':
+    case 'candy_team': {
+      const evoMsgs = [];
       for (const p of run.team) {
         if (p.level < cap) {
           const prevLevel = p.level;
           p.level = Math.min(cap, p.level + item.levels);
           recalcStats(p);
           await learnMovesForLevelRange(p, prevLevel + 1, p.level);
+          const evoLogs = await checkAndApplyLevelEvolution(p);
+          evoMsgs.push(...evoLogs);
           savePokemonProgress(p);
+        } else {
+          const evoLogs = await checkAndApplyLevelEvolution(p);
+          evoMsgs.push(...evoLogs);
         }
       }
-      return 'Tu equipo ganó niveles.';
+      return evoMsgs.length ? `Tu equipo ganó niveles. ${evoMsgs.join(' ')}` : 'Tu equipo ganó niveles.';
+    }
     case 'map':
       run.hasMap = true;
       return '¡Conseguiste el Mapa! Ahora eliges el siguiente bioma.';
