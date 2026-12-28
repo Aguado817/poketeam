@@ -39,9 +39,9 @@ function updateHud() {
 
 function renderHome() {
   const p = state.profile;
-  const unlockedList = Object.values(p.unlocked);
-  document.getElementById('stat-unlocked').textContent = unlockedList.length;
-  document.getElementById('stat-shinies').textContent = unlockedList.filter(x => x.shiny).length;
+  const dex = [...getPokedexEntries().values()];
+  document.getElementById('stat-unlocked').textContent = dex.length;
+  document.getElementById('stat-shinies').textContent = dex.filter(x => x.shiny).length;
   document.getElementById('stat-best-wave').textContent = p.bestWave || 0;
 
   const totalVouchers = (p.vouchers.common || 0) + (p.vouchers.plus || 0) + (p.vouchers.premium || 0);
