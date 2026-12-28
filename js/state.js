@@ -19,7 +19,8 @@ function createDefaultProfile() {
       bestIv: 15,
       savedLevel: getStartingLevel(id),
       formId: id,
-      evoStage: 0
+      evoStage: 0,
+      forms: [id]
     };
   }
   return {
@@ -108,13 +109,16 @@ export function unlockSpecies(speciesId, { shiny = false, iv = 15, candies = 2 }
       bestIv: iv,
       savedLevel: minLevel,
       formId: speciesId,
-      evoStage: 0
+      evoStage: 0,
+      forms: [speciesId]
     };
   } else {
     if (shiny) current.shiny = true;
     if (iv > (current.bestIv || 0)) current.bestIv = iv;
     current.candies = (current.candies || 0) + candies;
     if ((current.savedLevel || 0) < minLevel) current.savedLevel = minLevel;
+    if (!Array.isArray(current.forms)) current.forms = [speciesId];
+    if (!current.forms.includes(speciesId)) current.forms.push(speciesId);
   }
   persist();
 }
@@ -129,6 +133,18 @@ export function savePokemonProgress(poke) {
   const currentSaved = Math.max(minLevel, entry.savedLevel || minLevel);
   const clampedLevel = Math.min(100, Math.max(minLevel, poke.level || minLevel));
   let changed = false;
+
+  if (!Array.isArray(entry.forms)) {
+    entry.forms = [Number(key)];
+    if (entry.formId && !entry.forms.includes(Number(entry.formId))) {
+      entry.forms.push(Number(entry.formId));
+    }
+    changed = true;
+  }
+  if (poke.speciesId && !entry.forms.includes(poke.speciesId)) {
+    entry.forms.push(poke.speciesId);
+    changed = true;
+  }
 
   if (clampedLevel > currentSaved) {
     entry.savedLevel = clampedLevel;
@@ -149,10 +165,48 @@ export function savePokemonProgress(poke) {
 export function resetPokemonProgress(speciesId) {
   const entry = state.profile.unlocked[speciesId];
   if (!entry) return;
+  // Conserva entry.forms para no perder registros de la Pokédex al reiniciar
+  if (!Array.isArray(entry.forms)) {
+    entry.forms = [speciesId];
+    if (entry.formId && !entry.forms.includes(entry.formId)) {
+      entry.forms.push(entry.formId);
+    }
+  }
   entry.savedLevel = getStartingLevel(speciesId);
   entry.formId = speciesId;
   entry.evoStage = 0;
   persist();
+}
+
+// Índice completo de la Pokédex (1–386) incluyendo toda la cadena evolutiva registrada
+export function getPokedexEntries() {
+  const map = new Map();
+  const addId = (id, entry) => {
+    const num = Number(id);
+    if (!num || num < 1 || num > 386) return;
+    const prev = map.get(num);
+    map.set(num, {
+      shiny: Boolean(prev?.shiny || entry?.shiny),
+      level: Math.max(prev?.level || 0, entry?.savedLevel || 0) || null
+    });
+  };
+
+  for (const [key, entry] of Object.entries(state.profile.unlocked || {})) {
+    const baseId = Number(key);
+    addId(baseId, entry);
+
+    if (Array.isArray(entry?.forms)) {
+      for (const fId of entry.forms) addId(fId, entry);
+    }
+    if (entry?.formId) {
+      addId(entry.formId, entry);
+      // Recupera automáticamente la fase intermedia si ya había evolucionado a fase final antes del parche
+      if ((entry.evoStage || 0) >= 2 && Number(entry.formId) === baseId + 2) {
+        addId(baseId + 1, entry);
+      }
+    }
+  }
+  return map;
 }
 
 export function createNewRun({ mode = 'classic', team }) {
