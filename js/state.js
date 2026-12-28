@@ -2,6 +2,16 @@ import { DEFAULT_STARTERS, getBaseCost } from './data/pokedex.js';
 import { loadAll, saveAll } from './storage.js';
 import { scheduleCloudSync, pushSaveToCloud, pullSaveFromCloud } from './cloud.js';
 
+const BRANCHING_STAGE1_IDS = new Set([133, 290, 366]); // Eevee, Nincada, Clamperl
+
+function fillMissingMiddleEvo(ids, baseId) {
+  const set = new Set((ids || []).map(Number).filter(Boolean));
+  if (!BRANCHING_STAGE1_IDS.has(baseId) && set.has(baseId + 2)) {
+    set.add(baseId + 1);
+  }
+  return [...set];
+}
+
 export function getStartingLevel(speciesId) {
   const base = getBaseCost(speciesId);
   if (base >= 9) return 25; // Legendarios mayores
@@ -119,11 +129,18 @@ function ensureVariantArrays(entry, baseId) {
       entry.forms.push(Number(entry.formId));
     }
   }
+  entry.forms = fillMissingMiddleEvo(entry.forms, numBase);
+
   if (!Array.isArray(entry.normalForms)) {
     entry.normalForms = entry.normal ? [...entry.forms] : [];
+  } else {
+    entry.normalForms = fillMissingMiddleEvo(entry.normalForms, numBase);
   }
+
   if (!Array.isArray(entry.shinyForms)) {
     entry.shinyForms = entry.shiny ? [...entry.forms] : [];
+  } else {
+    entry.shinyForms = fillMissingMiddleEvo(entry.shinyForms, numBase);
   }
 }
 
@@ -183,18 +200,21 @@ export function savePokemonProgress(poke) {
   if (poke.speciesId) {
     if (!entry.forms.includes(poke.speciesId)) {
       entry.forms.push(poke.speciesId);
+      entry.forms = fillMissingMiddleEvo(entry.forms, Number(key));
       changed = true;
     }
     if (poke.shiny) {
       if (!entry.shiny) { entry.shiny = true; changed = true; }
       if (!entry.shinyForms.includes(poke.speciesId)) {
         entry.shinyForms.push(poke.speciesId);
+        entry.shinyForms = fillMissingMiddleEvo(entry.shinyForms, Number(key));
         changed = true;
       }
     } else {
       if (!entry.normal) { entry.normal = true; changed = true; }
       if (!entry.normalForms.includes(poke.speciesId)) {
         entry.normalForms.push(poke.speciesId);
+        entry.normalForms = fillMissingMiddleEvo(entry.normalForms, Number(key));
         changed = true;
       }
     }
@@ -252,17 +272,20 @@ export function getPokedexEntries() {
     }
     if (entry?.formId) {
       fallbackForms.add(Number(entry.formId));
-      if ((entry.evoStage || 0) >= 2 && Number(entry.formId) === baseId + 2) {
-        fallbackForms.add(baseId + 1);
-      }
     }
 
-    const normalList = Array.isArray(entry?.normalForms)
-      ? entry.normalForms
-      : (baseNormal ? [...fallbackForms] : []);
-    const shinyList = Array.isArray(entry?.shinyForms)
-      ? entry.shinyForms
-      : (baseShiny ? [...fallbackForms] : []);
+    const normalList = fillMissingMiddleEvo(
+      Array.isArray(entry?.normalForms)
+        ? entry.normalForms
+        : (baseNormal ? [...fallbackForms] : []),
+      baseId
+    );
+    const shinyList = fillMissingMiddleEvo(
+      Array.isArray(entry?.shinyForms)
+        ? entry.shinyForms
+        : (baseShiny ? [...fallbackForms] : []),
+      baseId
+    );
 
     for (const nId of normalList) addId(nId, { normal: true, level });
     for (const sId of shinyList) addId(sId, { shiny: true, level });
