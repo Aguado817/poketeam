@@ -1,4 +1,3 @@
-import { state, initState, syncOnLogin, persist } from './state.js';
 import { initCloud, getCloudUser } from './cloud.js';
 import { openStarterSelect } from './ui/starterSelect.js';
 import { configureBattleCallbacks, startWaveBattle } from './ui/battleView.js';
