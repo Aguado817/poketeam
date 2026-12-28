@@ -1,5 +1,5 @@
 import { SHOP_ITEMS, RARITY_WEIGHTS } from '../data/items.js';
-import { getNeededEvoItems, applyEvoItemToTeam, getLevelCap, recalcStats } from './progression.js';
+import { getNeededEvoItems, applyEvoItemToTeam, getLevelCap, recalcStats, learnMovesForLevelRange } from './progression.js';
 import { state, persist, savePokemonProgress } from '../state.js';
 
 export function getRerollCost(run) {
@@ -93,8 +93,10 @@ export async function applyShopItem(run, item, targetIndex = null) {
     case 'candy': {
       const target = targetIndex !== null ? run.team[targetIndex] : active;
       if (target && target.level < cap) {
+        const prevLevel = target.level;
         target.level = Math.min(cap, target.level + item.levels);
         recalcStats(target);
+        await learnMovesForLevelRange(target, prevLevel + 1, target.level);
         savePokemonProgress(target);
         return `${target.name} subió a Nv. ${target.level}.`;
       }
@@ -103,8 +105,10 @@ export async function applyShopItem(run, item, targetIndex = null) {
     case 'candy_team':
       for (const p of run.team) {
         if (p.level < cap) {
+          const prevLevel = p.level;
           p.level = Math.min(cap, p.level + item.levels);
           recalcStats(p);
+          await learnMovesForLevelRange(p, prevLevel + 1, p.level);
           savePokemonProgress(p);
         }
       }
