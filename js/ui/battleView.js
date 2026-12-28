@@ -104,7 +104,23 @@ export function renderBattleState() {
     ? Array.from({ length: enemy.shields }, () => '<span class="hp-shield-divider"></span>').join('')
     : '';
   setStatusPill('enemy-status', enemy.status);
-  document.getElementById('enemy-caught-icon').classList.toggle('hidden', !state.profile.unlocked[enemy.speciesId]);
+
+  const caughtEl = document.getElementById('enemy-caught-icon');
+  if (caughtEl) {
+    if (run.battle.isTrainer) {
+      caughtEl.classList.add('hidden');
+    } else if (isVariantOwned(enemy.speciesId, Boolean(enemy.shiny))) {
+      caughtEl.textContent = enemy.shiny ? '🔴✨' : '🔴';
+      caughtEl.title = enemy.shiny ? 'Ya lo tienes en Shiny' : 'Ya lo tienes en Normal';
+      caughtEl.classList.remove('hidden');
+    } else if (enemy.shiny) {
+      caughtEl.textContent = '🆕✨';
+      caughtEl.title = '¡Shiny nuevo! Aún no lo tienes';
+      caughtEl.classList.remove('hidden');
+    } else {
+      caughtEl.classList.add('hidden');
+    }
+  }
 
   const enemyImg = document.getElementById('enemy-sprite');
   enemyImg.src = enemy.shiny ? enemy.sprites.frontShiny : enemy.sprites.front;
