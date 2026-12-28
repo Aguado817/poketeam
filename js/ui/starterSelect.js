@@ -1,5 +1,8 @@
 import { BASE_STARTER_IDS, getGen, getSpriteUrl } from '../data/pokedex.js';
-import { state, getEffectiveCost, getStartingLevel, createNewRun, persist, resetPokemonProgress } from '../state.js';
+import {
+  state, getEffectiveCost, getStartingLevel,
+  hasNormalForm, createNewRun, persist, resetPokemonProgress
+} from '../state.js';
 import { createPokemonInstance } from '../engine/progression.js';
 import { getAllPokemonNames } from '../api/pokeapi.js';
 
@@ -32,8 +35,12 @@ function getTotalCost() {
   return selectedIds.reduce((sum, id) => sum + getEffectiveCost(id), 0);
 }
 
-function shouldUseShiny(entry) {
-  return Boolean(entry?.shiny) && entry.useShiny !== false;
+function shouldUseShiny(entry, id) {
+  const hasShiny = Boolean(entry?.shiny);
+  const hasNormal = hasNormalForm(entry, id);
+  if (hasShiny && !hasNormal) return true;  // Solo tiene Shiny
+  if (!hasShiny) return false;              // Solo tiene Normal
+  return entry.useShiny !== false;          // Tiene ambos: respeta su elección
 }
 
 function renderStarterView(onRunStarted) {
@@ -57,7 +64,7 @@ function renderStarterView(onRunStarted) {
           const displayId = entry?.formId || id;
           const minLevel = getStartingLevel(id);
           const savedLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
-          const useShiny = shouldUseShiny(entry);
+          const useShiny = shouldUseShiny(entry, id);
           const src = getSpriteUrl(displayId, { shiny: useShiny });
           return `<button class="badge" data-remove="${id}" title="Quitar">
             <img src="${src}" width="26" height="26" style="image-rendering:pixelated;object-fit:contain" />
@@ -102,18 +109,25 @@ function renderStarterView(onRunStarted) {
       const minLevel = getStartingLevel(id);
       const savedLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
       const hasProgress = isUnlocked && (savedLevel > minLevel || (entry.evoStage || 0) > 0);
+      const hasNormal = hasNormalForm(entry, id);
       const hasShiny = Boolean(entry?.shiny);
-      const useShiny = shouldUseShiny(entry);
+      const hasBoth = hasNormal && hasShiny;
+      const useShiny = shouldUseShiny(entry, id);
       const cost = getEffectiveCost(id);
       const src = getSpriteUrl(displayId, { shiny: useShiny });
       const canReduce = isUnlocked && cost > 1 && (entry.candies || 0) >= 10 && (entry.costReduction || 0) < 2;
 
+      let shinyBadge = '';
+      if (hasBoth) {
+        shinyBadge = `<button class="starter-shiny-toggle ${useShiny ? 'starter-shiny-toggle--on' : ''}" data-toggle-shiny="${id}" title="${useShiny ? 'Cambiar a Normal' : 'Cambiar a Shiny'}">✨</button>`;
+      } else if (hasShiny) {
+        shinyBadge = '<span class="starter-shiny-star" title="Solo tienes la versión Shiny">✨</span>';
+      }
+
       return `
         <div class="starter-card ${!isUnlocked ? 'starter-card--locked' : ''} ${isSelected ? 'starter-card--selected' : ''}" data-id="${id}">
           <span class="starter-cost">${cost}p</span>
-          ${hasShiny
-            ? `<button class="starter-shiny-toggle ${useShiny ? 'starter-shiny-toggle--on' : ''}" data-toggle-shiny="${id}" title="${useShiny ? 'Cambiar a color normal' : 'Cambiar a color shiny'}">✨</button>`
-            : ''}
+          ${shinyBadge}
           <img src="${src}" loading="lazy" alt="${getPokeLabel(displayId)}" />
           <strong style="font-size:0.86rem">${getPokeLabel(displayId)}</strong>
           ${isUnlocked
@@ -150,8 +164,8 @@ function renderStarterView(onRunStarted) {
         e.stopPropagation();
         const id = Number(btn.dataset.toggleShiny);
         const entry = state.profile.unlocked[id];
-        if (!entry?.shiny) return;
-        entry.useShiny = !shouldUseShiny(entry);
+        if (!entry?.shiny || !hasNormalForm(entry, id)) return;
+        entry.useShiny = !shouldUseShiny(entry, id);
         persist();
         renderGrid();
         updateHeader();
@@ -203,7 +217,7 @@ function renderStarterView(onRunStarted) {
         const minLevel = getStartingLevel(id);
         const startLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
         const poke = await createPokemonInstance(formId, startLevel, {
-          shiny: shouldUseShiny(entry),
+          shiny: shouldUseShiny(entry, id),
           iv: entry?.bestIv || 15,
           originId: id,
           evoStage: entry?.evoStage || 0
