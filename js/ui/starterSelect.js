@@ -1,5 +1,5 @@
 import { BASE_STARTER_IDS, getGen, getSpriteUrl } from '../data/pokedex.js';
-import { state, getEffectiveCost, createNewRun, persist } from '../state.js';
+import { state, getEffectiveCost, getStartingLevel, createNewRun, persist, resetPokemonProgress } from '../state.js';
 import { createPokemonInstance } from '../engine/progression.js';
 import { getAllPokemonNames } from '../api/pokeapi.js';
 
@@ -50,10 +50,13 @@ function renderStarterView(onRunStarted) {
     selectedBar.innerHTML = selectedIds.length
       ? selectedIds.map(id => {
           const entry = state.profile.unlocked[id];
-          const src = getSpriteUrl(id, { shiny: entry?.shiny });
+          const displayId = entry?.formId || id;
+          const minLevel = getStartingLevel(id);
+          const savedLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
+          const src = getSpriteUrl(displayId, { shiny: entry?.shiny });
           return `<button class="badge" data-remove="${id}" title="Quitar">
             <img src="${src}" width="26" height="26" style="image-rendering:pixelated;object-fit:contain" />
-            ${getPokeLabel(id)} (${getEffectiveCost(id)}p) ✕
+            ${getPokeLabel(displayId)} Nv.${savedLevel} (${getEffectiveCost(id)}p) ✕
           </button>`;
         }).join('')
       : `<span class="muted">Toca tus Pokémon desbloqueados para añadirlos (máx. ${maxBudget} pts)</span>`;
@@ -74,12 +77,14 @@ function renderStarterView(onRunStarted) {
     const unlockedOnly = onlyUnlocked.checked;
 
     const list = BASE_STARTER_IDS.filter(id => {
-      const isUnlocked = Boolean(state.profile.unlocked[id]);
+      const entry = state.profile.unlocked[id];
+      const isUnlocked = Boolean(entry);
       if (unlockedOnly && !isUnlocked) return false;
       if (gen !== 'all' && String(getGen(id)) !== gen) return false;
       if (q) {
-        const name = getPokeLabel(id).toLowerCase();
-        if (!name.includes(q) && !String(id).includes(q)) return false;
+        const baseName = getPokeLabel(id).toLowerCase();
+        const formName = getPokeLabel(entry?.formId || id).toLowerCase();
+        if (!baseName.includes(q) && !formName.includes(q) && !String(id).includes(q)) return false;
       }
       return true;
     });
@@ -88,25 +93,34 @@ function renderStarterView(onRunStarted) {
       const entry = state.profile.unlocked[id];
       const isUnlocked = Boolean(entry);
       const isSelected = selectedIds.includes(id);
+      const displayId = entry?.formId || id;
+      const minLevel = getStartingLevel(id);
+      const savedLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
+      const hasProgress = isUnlocked && (savedLevel > minLevel || (entry.evoStage || 0) > 0);
       const cost = getEffectiveCost(id);
-      const src = getSpriteUrl(id, { shiny: entry?.shiny });
+      const src = getSpriteUrl(displayId, { shiny: entry?.shiny });
       const canReduce = isUnlocked && cost > 1 && (entry.candies || 0) >= 10 && (entry.costReduction || 0) < 2;
 
       return `
         <div class="starter-card ${!isUnlocked ? 'starter-card--locked' : ''} ${isSelected ? 'starter-card--selected' : ''}" data-id="${id}">
           <span class="starter-cost">${cost}p</span>
           ${entry?.shiny ? '<span class="starter-shiny-star" title="Shiny desbloqueado">✨</span>' : ''}
-          <img src="${src}" loading="lazy" alt="${getPokeLabel(id)}" />
-          <strong style="font-size:0.86rem">${getPokeLabel(id)}</strong>
-          ${isUnlocked ? `<span class="muted" style="font-size:0.72rem">🍬 ${entry.candies || 0}</span>` : '<span class="muted" style="font-size:0.72rem">Bloqueado</span>'}
-          ${canReduce ? `<button class="btn btn--secondary" style="padding:2px 6px;font-size:0.7rem" data-reduce="${id}">-1p (10🍬)</button>` : ''}
+          <img src="${src}" loading="lazy" alt="${getPokeLabel(displayId)}" />
+          <strong style="font-size:0.86rem">${getPokeLabel(displayId)}</strong>
+          ${isUnlocked
+            ? `<span class="muted" style="font-size:0.72rem">Nv.${savedLevel} · 🍬${entry.candies || 0}</span>`
+            : `<span class="muted" style="font-size:0.72rem">Bloqueado (Nv.${minLevel})</span>`}
+          <div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap">
+            ${canReduce ? `<button class="btn btn--secondary" style="padding:2px 6px;font-size:0.68rem" data-reduce="${id}">-1p (10🍬)</button>` : ''}
+            ${hasProgress ? `<button class="btn btn--ghost" style="padding:2px 6px;font-size:0.68rem" data-reset="${id}" title="Reiniciar a forma base Nv. ${minLevel}">↺</button>` : ''}
+          </div>
         </div>
       `;
     }).join('');
 
     grid.querySelectorAll('.starter-card').forEach(card => {
       card.onclick = (e) => {
-        if (e.target.dataset.reduce) return;
+        if (e.target.dataset.reduce || e.target.dataset.reset) return;
         const id = Number(card.dataset.id);
         if (!state.profile.unlocked[id]) return;
 
@@ -135,6 +149,21 @@ function renderStarterView(onRunStarted) {
         updateHeader();
       };
     });
+
+    grid.querySelectorAll('[data-reset]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = Number(btn.dataset.reset);
+        const entry = state.profile.unlocked[id];
+        const minLevel = getStartingLevel(id);
+        const label = getPokeLabel(entry?.formId || id);
+        if (!confirm(`¿Reiniciar a ${label} a su forma base (${getPokeLabel(id)} Nv. ${minLevel})?`)) return;
+        resetPokemonProgress(id);
+        selectedIds = selectedIds.filter(x => x !== id);
+        renderGrid();
+        updateHeader();
+      };
+    });
   };
 
   searchInput.oninput = renderGrid;
@@ -148,9 +177,14 @@ function renderStarterView(onRunStarted) {
       const team = [];
       for (const id of selectedIds) {
         const entry = state.profile.unlocked[id];
-        const poke = await createPokemonInstance(id, 5, {
+        const formId = entry?.formId || id;
+        const minLevel = getStartingLevel(id);
+        const startLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
+        const poke = await createPokemonInstance(formId, startLevel, {
           shiny: Boolean(entry?.shiny),
-          iv: entry?.bestIv || 15
+          iv: entry?.bestIv || 15,
+          originId: id,
+          evoStage: entry?.evoStage || 0
         });
         team.push(poke);
       }
