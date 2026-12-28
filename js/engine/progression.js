@@ -220,6 +220,21 @@ export async function evolvePokemon(poke, targetSpeciesId) {
   return `${oldName} evolucionó a ${poke.name}!`;
 }
 
+export async function checkAndApplyLevelEvolution(poke) {
+  const logs = [];
+  try {
+    let guard = 0;
+    while (guard < 3) {
+      const evoId = await getLevelEvolution(poke.speciesId, poke.level, poke.evoChainUrl);
+      if (!evoId) break;
+      const evoMsg = await evolvePokemon(poke, evoId);
+      logs.push(evoMsg);
+      guard += 1;
+    }
+  } catch { /* ignorar error de red */ }
+  return logs;
+}
+
 export async function grantExpToTeam(run, defeatedEnemy, isTrainer) {
   const logs = [];
   const cap = getLevelCap(run.wave, run.mode);
@@ -242,12 +257,13 @@ export async function grantExpToTeam(run, defeatedEnemy, isTrainer) {
       const moveLogs = await learnMovesForLevelRange(p, p.level, p.level);
       logs.push(...moveLogs);
 
-      const evoId = await getLevelEvolution(p.speciesId, p.level, p.evoChainUrl);
-      if (evoId) {
-        const evoMsg = await evolvePokemon(p, evoId);
-        logs.push(evoMsg);
-      }
+      const evoLogs = await checkAndApplyLevelEvolution(p);
+      logs.push(...evoLogs);
     }
+
+    // Comprobar también si ya tenía nivel suficiente para evolucionar (aunque esté en el cap / Nv. 100)
+    const pendingEvoLogs = await checkAndApplyLevelEvolution(p);
+    logs.push(...pendingEvoLogs);
 
     if (leveledUp) {
       savePokemonProgress(p);
