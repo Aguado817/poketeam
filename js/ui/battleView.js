@@ -5,6 +5,7 @@ import { generateWaveBattle, executeMove, applyEndOfTurnStatus, pickEnemyMove } 
 import { attemptCapture } from '../engine/capture.js';
 import { grantExpToTeam, getLevelCap } from '../engine/progression.js';
 import { tickEggsAfterWave } from '../engine/eggs.js';
+import { state, persist, isVariantOwned } from '../state.js';
 
 let busy = false;
 let subMenu = 'main'; // 'main' | 'moves' | 'balls' | 'team'
