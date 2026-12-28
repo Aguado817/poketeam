@@ -9,10 +9,18 @@ export function getStartingLevel(speciesId) {
   return 5;
 }
 
+export function hasNormalForm(entry, speciesId = null) {
+  if (!entry) return false;
+  if (entry.normal !== undefined) return Boolean(entry.normal);
+  if (speciesId !== null && DEFAULT_STARTERS.includes(Number(speciesId))) return true;
+  return !Boolean(entry.shiny);
+}
+
 function createDefaultProfile() {
   const unlocked = {};
   for (const id of DEFAULT_STARTERS) {
     unlocked[id] = {
+      normal: true,
       shiny: false,
       candies: 0,
       costReduction: 0,
@@ -20,7 +28,9 @@ function createDefaultProfile() {
       savedLevel: getStartingLevel(id),
       formId: id,
       evoStage: 0,
-      forms: [id]
+      forms: [id],
+      normalForms: [id],
+      shinyForms: []
     };
   }
   return {
@@ -98,27 +108,58 @@ export function getEffectiveCost(speciesId) {
   return Math.max(1, Math.min(10, base + evoBonus) - red);
 }
 
+function ensureVariantArrays(entry, baseId) {
+  const numBase = Number(baseId);
+  if (entry.normal === undefined) {
+    entry.normal = hasNormalForm(entry, numBase);
+  }
+  if (!Array.isArray(entry.forms)) {
+    entry.forms = [numBase];
+    if (entry.formId && !entry.forms.includes(Number(entry.formId))) {
+      entry.forms.push(Number(entry.formId));
+    }
+  }
+  if (!Array.isArray(entry.normalForms)) {
+    entry.normalForms = entry.normal ? [...entry.forms] : [];
+  }
+  if (!Array.isArray(entry.shinyForms)) {
+    entry.shinyForms = entry.shiny ? [...entry.forms] : [];
+  }
+}
+
 export function unlockSpecies(speciesId, { shiny = false, iv = 15, candies = 2 } = {}) {
-  const current = state.profile.unlocked[speciesId];
-  const minLevel = getStartingLevel(speciesId);
+  const id = Number(speciesId);
+  const current = state.profile.unlocked[id];
+  const minLevel = getStartingLevel(id);
+  const isShiny = Boolean(shiny);
+
   if (!current) {
-    state.profile.unlocked[speciesId] = {
-      shiny,
+    state.profile.unlocked[id] = {
+      normal: !isShiny,
+      shiny: isShiny,
       candies,
       costReduction: 0,
       bestIv: iv,
       savedLevel: minLevel,
-      formId: speciesId,
+      formId: id,
       evoStage: 0,
-      forms: [speciesId]
+      forms: [id],
+      normalForms: !isShiny ? [id] : [],
+      shinyForms: isShiny ? [id] : []
     };
   } else {
-    if (shiny) current.shiny = true;
+    ensureVariantArrays(current, id);
+    if (isShiny) {
+      current.shiny = true;
+      if (!current.shinyForms.includes(id)) current.shinyForms.push(id);
+    } else {
+      current.normal = true;
+      if (!current.normalForms.includes(id)) current.normalForms.push(id);
+    }
+    if (!current.forms.includes(id)) current.forms.push(id);
     if (iv > (current.bestIv || 0)) current.bestIv = iv;
     current.candies = (current.candies || 0) + candies;
     if ((current.savedLevel || 0) < minLevel) current.savedLevel = minLevel;
-    if (!Array.isArray(current.forms)) current.forms = [speciesId];
-    if (!current.forms.includes(speciesId)) current.forms.push(speciesId);
   }
   persist();
 }
@@ -134,16 +175,29 @@ export function savePokemonProgress(poke) {
   const clampedLevel = Math.min(100, Math.max(minLevel, poke.level || minLevel));
   let changed = false;
 
-  if (!Array.isArray(entry.forms)) {
-    entry.forms = [Number(key)];
-    if (entry.formId && !entry.forms.includes(Number(entry.formId))) {
-      entry.forms.push(Number(entry.formId));
+  const hadNormalForms = Array.isArray(entry.normalForms);
+  const hadShinyForms = Array.isArray(entry.shinyForms);
+  ensureVariantArrays(entry, key);
+  if (!hadNormalForms || !hadShinyForms) changed = true;
+
+  if (poke.speciesId) {
+    if (!entry.forms.includes(poke.speciesId)) {
+      entry.forms.push(poke.speciesId);
+      changed = true;
     }
-    changed = true;
-  }
-  if (poke.speciesId && !entry.forms.includes(poke.speciesId)) {
-    entry.forms.push(poke.speciesId);
-    changed = true;
+    if (poke.shiny) {
+      if (!entry.shiny) { entry.shiny = true; changed = true; }
+      if (!entry.shinyForms.includes(poke.speciesId)) {
+        entry.shinyForms.push(poke.speciesId);
+        changed = true;
+      }
+    } else {
+      if (!entry.normal) { entry.normal = true; changed = true; }
+      if (!entry.normalForms.includes(poke.speciesId)) {
+        entry.normalForms.push(poke.speciesId);
+        changed = true;
+      }
+    }
   }
 
   if (clampedLevel > currentSaved) {
@@ -165,48 +219,61 @@ export function savePokemonProgress(poke) {
 export function resetPokemonProgress(speciesId) {
   const entry = state.profile.unlocked[speciesId];
   if (!entry) return;
-  // Conserva entry.forms para no perder registros de la Pokédex al reiniciar
-  if (!Array.isArray(entry.forms)) {
-    entry.forms = [speciesId];
-    if (entry.formId && !entry.forms.includes(entry.formId)) {
-      entry.forms.push(entry.formId);
-    }
-  }
+  ensureVariantArrays(entry, speciesId);
   entry.savedLevel = getStartingLevel(speciesId);
   entry.formId = speciesId;
   entry.evoStage = 0;
   persist();
 }
 
-// Índice completo de la Pokédex (1–386) incluyendo toda la cadena evolutiva registrada
+// Índice completo de la Pokédex (1–386) diferenciando Normal y Shiny por separado
 export function getPokedexEntries() {
   const map = new Map();
-  const addId = (id, entry) => {
+  const addId = (id, { normal = false, shiny = false, level = null }) => {
     const num = Number(id);
     if (!num || num < 1 || num > 386) return;
     const prev = map.get(num);
     map.set(num, {
-      shiny: Boolean(prev?.shiny || entry?.shiny),
-      level: Math.max(prev?.level || 0, entry?.savedLevel || 0) || null
+      normal: Boolean(prev?.normal || normal),
+      shiny: Boolean(prev?.shiny || shiny),
+      level: Math.max(prev?.level || 0, level || 0) || null
     });
   };
 
   for (const [key, entry] of Object.entries(state.profile.unlocked || {})) {
     const baseId = Number(key);
-    addId(baseId, entry);
+    const level = entry?.savedLevel || null;
+    const baseNormal = hasNormalForm(entry, baseId);
+    const baseShiny = Boolean(entry?.shiny);
 
+    const fallbackForms = new Set([baseId]);
     if (Array.isArray(entry?.forms)) {
-      for (const fId of entry.forms) addId(fId, entry);
+      for (const fId of entry.forms) fallbackForms.add(Number(fId));
     }
     if (entry?.formId) {
-      addId(entry.formId, entry);
-      // Recupera automáticamente la fase intermedia si ya había evolucionado a fase final antes del parche
+      fallbackForms.add(Number(entry.formId));
       if ((entry.evoStage || 0) >= 2 && Number(entry.formId) === baseId + 2) {
-        addId(baseId + 1, entry);
+        fallbackForms.add(baseId + 1);
       }
     }
+
+    const normalList = Array.isArray(entry?.normalForms)
+      ? entry.normalForms
+      : (baseNormal ? [...fallbackForms] : []);
+    const shinyList = Array.isArray(entry?.shinyForms)
+      ? entry.shinyForms
+      : (baseShiny ? [...fallbackForms] : []);
+
+    for (const nId of normalList) addId(nId, { normal: true, level });
+    for (const sId of shinyList) addId(sId, { shiny: true, level });
   }
   return map;
+}
+
+export function isVariantOwned(speciesId, isShiny = false) {
+  const info = getPokedexEntries().get(Number(speciesId));
+  if (!info) return false;
+  return isShiny ? Boolean(info.shiny) : Boolean(info.normal);
 }
 
 export function createNewRun({ mode = 'classic', team }) {
