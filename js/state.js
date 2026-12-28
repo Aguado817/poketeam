@@ -120,28 +120,32 @@ export function getEffectiveCost(speciesId) {
 
 function ensureVariantArrays(entry, baseId) {
   const numBase = Number(baseId);
+  const formId = Number(entry.formId || 0);
+
   if (entry.normal === undefined) {
     entry.normal = hasNormalForm(entry, numBase);
   }
-  if (!Array.isArray(entry.forms)) {
-    entry.forms = [numBase];
-    if (entry.formId && !entry.forms.includes(Number(entry.formId))) {
-      entry.forms.push(Number(entry.formId));
-    }
-  }
+
+  if (!Array.isArray(entry.forms)) entry.forms = [numBase];
+  if (!entry.forms.includes(numBase)) entry.forms.push(numBase);
+  if (formId && !entry.forms.includes(formId)) entry.forms.push(formId);
   entry.forms = fillMissingMiddleEvo(entry.forms, numBase);
 
   if (!Array.isArray(entry.normalForms)) {
     entry.normalForms = entry.normal ? [...entry.forms] : [];
-  } else {
-    entry.normalForms = fillMissingMiddleEvo(entry.normalForms, numBase);
   }
-
   if (!Array.isArray(entry.shinyForms)) {
     entry.shinyForms = entry.shiny ? [...entry.forms] : [];
-  } else {
-    entry.shinyForms = fillMissingMiddleEvo(entry.shinyForms, numBase);
   }
+
+  // Si formId ya estaba guardado pero faltaba en ambas listas (ej. Charizard), recuperarlo
+  if (formId && !entry.normalForms.includes(formId) && !entry.shinyForms.includes(formId)) {
+    if (entry.normal) entry.normalForms.push(formId);
+    if (entry.shiny) entry.shinyForms.push(formId);
+  }
+
+  entry.normalForms = fillMissingMiddleEvo(entry.normalForms, numBase);
+  entry.shinyForms = fillMissingMiddleEvo(entry.shinyForms, numBase);
 }
 
 export function unlockSpecies(speciesId, { shiny = false, iv = 15, candies = 2 } = {}) {
@@ -262,6 +266,7 @@ export function getPokedexEntries() {
 
   for (const [key, entry] of Object.entries(state.profile.unlocked || {})) {
     const baseId = Number(key);
+    const formId = Number(entry?.formId || 0);
     const level = entry?.savedLevel || null;
     const baseNormal = hasNormalForm(entry, baseId);
     const baseShiny = Boolean(entry?.shiny);
@@ -270,22 +275,23 @@ export function getPokedexEntries() {
     if (Array.isArray(entry?.forms)) {
       for (const fId of entry.forms) fallbackForms.add(Number(fId));
     }
-    if (entry?.formId) {
-      fallbackForms.add(Number(entry.formId));
+    if (formId) fallbackForms.add(formId);
+
+    let normalList = Array.isArray(entry?.normalForms)
+      ? [...entry.normalForms].map(Number)
+      : (baseNormal ? [...fallbackForms] : []);
+    let shinyList = Array.isArray(entry?.shinyForms)
+      ? [...entry.shinyForms].map(Number)
+      : (baseShiny ? [...fallbackForms] : []);
+
+    // Recuperar formId (y su evolución intermedia) si faltaba en ambas listas
+    if (formId && !normalList.includes(formId) && !shinyList.includes(formId)) {
+      if (baseNormal) normalList.push(formId);
+      if (baseShiny) shinyList.push(formId);
     }
 
-    const normalList = fillMissingMiddleEvo(
-      Array.isArray(entry?.normalForms)
-        ? entry.normalForms
-        : (baseNormal ? [...fallbackForms] : []),
-      baseId
-    );
-    const shinyList = fillMissingMiddleEvo(
-      Array.isArray(entry?.shinyForms)
-        ? entry.shinyForms
-        : (baseShiny ? [...fallbackForms] : []),
-      baseId
-    );
+    normalList = fillMissingMiddleEvo(normalList, baseId);
+    shinyList = fillMissingMiddleEvo(shinyList, baseId);
 
     for (const nId of normalList) addId(nId, { normal: true, level });
     for (const sId of shinyList) addId(sId, { shiny: true, level });
