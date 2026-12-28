@@ -32,6 +32,10 @@ function getTotalCost() {
   return selectedIds.reduce((sum, id) => sum + getEffectiveCost(id), 0);
 }
 
+function shouldUseShiny(entry) {
+  return Boolean(entry?.shiny) && entry.useShiny !== false;
+}
+
 function renderStarterView(onRunStarted) {
   const budgetEl = document.getElementById('starter-budget');
   const startBtn = document.getElementById('btn-start-run');
@@ -53,10 +57,11 @@ function renderStarterView(onRunStarted) {
           const displayId = entry?.formId || id;
           const minLevel = getStartingLevel(id);
           const savedLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
-          const src = getSpriteUrl(displayId, { shiny: entry?.shiny });
+          const useShiny = shouldUseShiny(entry);
+          const src = getSpriteUrl(displayId, { shiny: useShiny });
           return `<button class="badge" data-remove="${id}" title="Quitar">
             <img src="${src}" width="26" height="26" style="image-rendering:pixelated;object-fit:contain" />
-            ${getPokeLabel(displayId)} Nv.${savedLevel} (${getEffectiveCost(id)}p) ✕
+            ${useShiny ? '✨ ' : ''}${getPokeLabel(displayId)} Nv.${savedLevel} (${getEffectiveCost(id)}p) ✕
           </button>`;
         }).join('')
       : `<span class="muted">Toca tus Pokémon desbloqueados para añadirlos (máx. ${maxBudget} pts)</span>`;
@@ -97,14 +102,18 @@ function renderStarterView(onRunStarted) {
       const minLevel = getStartingLevel(id);
       const savedLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
       const hasProgress = isUnlocked && (savedLevel > minLevel || (entry.evoStage || 0) > 0);
+      const hasShiny = Boolean(entry?.shiny);
+      const useShiny = shouldUseShiny(entry);
       const cost = getEffectiveCost(id);
-      const src = getSpriteUrl(displayId, { shiny: entry?.shiny });
+      const src = getSpriteUrl(displayId, { shiny: useShiny });
       const canReduce = isUnlocked && cost > 1 && (entry.candies || 0) >= 10 && (entry.costReduction || 0) < 2;
 
       return `
         <div class="starter-card ${!isUnlocked ? 'starter-card--locked' : ''} ${isSelected ? 'starter-card--selected' : ''}" data-id="${id}">
           <span class="starter-cost">${cost}p</span>
-          ${entry?.shiny ? '<span class="starter-shiny-star" title="Shiny desbloqueado">✨</span>' : ''}
+          ${hasShiny
+            ? `<button class="starter-shiny-toggle ${useShiny ? 'starter-shiny-toggle--on' : ''}" data-toggle-shiny="${id}" title="${useShiny ? 'Cambiar a color normal' : 'Cambiar a color shiny'}">✨</button>`
+            : ''}
           <img src="${src}" loading="lazy" alt="${getPokeLabel(displayId)}" />
           <strong style="font-size:0.86rem">${getPokeLabel(displayId)}</strong>
           ${isUnlocked
@@ -120,7 +129,7 @@ function renderStarterView(onRunStarted) {
 
     grid.querySelectorAll('.starter-card').forEach(card => {
       card.onclick = (e) => {
-        if (e.target.dataset.reduce || e.target.dataset.reset) return;
+        if (e.target.closest('[data-reduce], [data-reset], [data-toggle-shiny]')) return;
         const id = Number(card.dataset.id);
         if (!state.profile.unlocked[id]) return;
 
@@ -131,6 +140,19 @@ function renderStarterView(onRunStarted) {
           if (getTotalCost() + getEffectiveCost(id) > getMaxBudget()) return;
           selectedIds.push(id);
         }
+        renderGrid();
+        updateHeader();
+      };
+    });
+
+    grid.querySelectorAll('[data-toggle-shiny]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = Number(btn.dataset.toggleShiny);
+        const entry = state.profile.unlocked[id];
+        if (!entry?.shiny) return;
+        entry.useShiny = !shouldUseShiny(entry);
+        persist();
         renderGrid();
         updateHeader();
       };
@@ -181,7 +203,7 @@ function renderStarterView(onRunStarted) {
         const minLevel = getStartingLevel(id);
         const startLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
         const poke = await createPokemonInstance(formId, startLevel, {
-          shiny: Boolean(entry?.shiny),
+          shiny: shouldUseShiny(entry),
           iv: entry?.bestIv || 15,
           originId: id,
           evoStage: entry?.evoStage || 0
