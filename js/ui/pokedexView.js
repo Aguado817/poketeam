@@ -1,5 +1,5 @@
 import { getGen, getSpriteUrl } from '../data/pokedex.js';
-import { state } from '../state.js';
+import { getPokedexEntries } from '../state.js';
 import { getAllPokemonNames } from '../api/pokeapi.js';
 
 let pokemonNames = {};
@@ -44,28 +44,6 @@ function ensurePokedexView() {
   `;
   stage.appendChild(section);
   return section;
-}
-
-function getPokedexIndex() {
-  const map = new Map();
-  for (const [key, entry] of Object.entries(state.profile.unlocked || {})) {
-    const baseId = Number(key);
-    if (baseId >= 1 && baseId <= 386) {
-      map.set(baseId, {
-        shiny: Boolean(entry?.shiny),
-        level: entry?.savedLevel || null
-      });
-    }
-    const formId = Number(entry?.formId);
-    if (formId >= 1 && formId <= 386 && formId !== baseId) {
-      const prev = map.get(formId);
-      map.set(formId, {
-        shiny: Boolean(prev?.shiny || entry?.shiny),
-        level: Math.max(prev?.level || 0, entry?.savedLevel || 0) || null
-      });
-    }
-  }
-  return map;
 }
 
 export async function openPokedexView(onClose) {
@@ -117,7 +95,7 @@ function renderPokedexGrid() {
   const q = (document.getElementById('pokedex-search')?.value || '').trim().toLowerCase();
   const gen = document.getElementById('pokedex-gen-filter')?.value || 'all';
 
-  const index = getPokedexIndex();
+  const index = getPokedexEntries();
   let shinyTotal = 0;
   for (const v of index.values()) if (v.shiny) shinyTotal += 1;
   summaryEl.textContent = `${index.size} / 386 registrados · ✨ ${shinyTotal} shinies`;
