@@ -1,6 +1,13 @@
 import { getPokemonSpeciesData, getMoveData, getLevelEvolution } from '../api/pokeapi.js';
 import { SPECIAL_EVOS } from '../data/pokedex.js';
+import { TYPE_COLORS, TYPE_NAMES_ES } from '../data/types.js';
 import { savePokemonProgress } from '../state.js';
+
+const CATEGORY_ES = {
+  physical: 'Físico',
+  special: 'Especial',
+  status: 'Estado'
+};
 
 export function getLevelCap(wave, mode = 'classic') {
   const block = Math.ceil(wave / 10);
@@ -27,7 +34,9 @@ async function pickInitialMoves(speciesData, level) {
   for (const m of chosen) {
     try {
       const md = await getMoveData(m.name);
-      moves.push({ ...md, currentPp: md.pp });
+      if (!moves.some(existing => existing.id === md.id)) {
+        moves.push({ ...md, currentPp: md.pp });
+      }
     } catch { /* ignorar movimiento fallido */ }
   }
 
@@ -39,6 +48,99 @@ async function pickInitialMoves(speciesData, level) {
     });
   }
   return moves.slice(0, 4);
+}
+
+function promptReplaceMove(poke, newMove) {
+  const overlay = document.getElementById('modal-overlay');
+  const card = document.getElementById('modal-card');
+  if (!overlay || !card) return Promise.resolve(-1);
+
+  const newColor = TYPE_COLORS[newMove.type] || '#94a3b8';
+  const newTypeEs = TYPE_NAMES_ES[newMove.type] || newMove.type;
+  const newCatEs = CATEGORY_ES[newMove.category] || '';
+
+  return new Promise(resolve => {
+    card.innerHTML = `
+      <h3 style="margin:0">✨ ${poke.name} quiere aprender</h3>
+      <div class="move-btn" style="border-left:5px solid ${newColor};width:100%;cursor:default">
+        <span class="move-btn__name">${newMove.name}</span>
+        <span class="move-btn__meta">
+          <span>${newTypeEs}${newCatEs ? ` · ${newCatEs}` : ''}</span>
+          <span>Pot: ${newMove.power || '—'}</span>
+        </span>
+      </div>
+      <p class="muted" style="font-size:0.84rem;margin:0">Elige qué ataque olvidar para aprenderlo:</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        ${poke.moves.map((m, idx) => `
+          <button class="move-btn" data-replace-move="${idx}" style="border-left:4px solid ${TYPE_COLORS[m.type] || '#94a3b8'}">
+            <span class="move-btn__name">${m.name}</span>
+            <span class="move-btn__meta">
+              <span>${TYPE_NAMES_ES[m.type] || m.type}</span>
+              <span>Pot: ${m.power || '—'}</span>
+            </span>
+          </button>
+        `).join('')}
+      </div>
+      <button class="btn btn--ghost" id="modal-skip-move">No aprender ${newMove.name}</button>
+    `;
+
+    overlay.classList.remove('hidden');
+
+    card.querySelectorAll('[data-replace-move]').forEach(btn => {
+      btn.onclick = () => {
+        overlay.classList.add('hidden');
+        resolve(Number(btn.dataset.replaceMove));
+      };
+    });
+
+    document.getElementById('modal-skip-move').onclick = () => {
+      overlay.classList.add('hidden');
+      resolve(-1);
+    };
+  });
+}
+
+async function tryLearnMove(poke, moveName) {
+  if (poke.moves.some(m => m.id === moveName)) return null;
+  let md;
+  try {
+    md = await getMoveData(moveName);
+  } catch {
+    return null;
+  }
+  const newMove = { ...md, currentPp: md.pp };
+
+  if (poke.moves.length < 4) {
+    poke.moves.push(newMove);
+    return `¡${poke.name} aprendió ${newMove.name}!`;
+  }
+
+  const replaceIdx = await promptReplaceMove(poke, newMove);
+  if (replaceIdx >= 0 && replaceIdx < poke.moves.length) {
+    const oldName = poke.moves[replaceIdx].name;
+    poke.moves[replaceIdx] = newMove;
+    return `¡${poke.name} olvidó ${oldName} y aprendió ${newMove.name}!`;
+  }
+  return `${poke.name} no aprendió ${newMove.name}.`;
+}
+
+export async function learnMovesForLevelRange(poke, fromLevel, toLevel) {
+  const logs = [];
+  if (toLevel < fromLevel) return logs;
+  try {
+    const speciesData = await getPokemonSpeciesData(poke.speciesId);
+    const candidates = speciesData.levelMoves.filter(
+      m => m.level >= fromLevel && m.level <= toLevel && !poke.moves.some(k => k.id === m.name)
+    );
+    const seen = new Set();
+    for (const m of candidates) {
+      if (seen.has(m.name)) continue;
+      seen.add(m.name);
+      const msg = await tryLearnMove(poke, m.name);
+      if (msg) logs.push(msg);
+    }
+  } catch { /* ignorar error de red */ }
+  return logs;
 }
 
 export async function createPokemonInstance(
@@ -105,11 +207,13 @@ export async function evolvePokemon(poke, targetSpeciesId) {
   poke.sprites = newData.sprites;
   recalcStats(poke);
 
-  const newMoves = await pickInitialMoves(newData, poke.level);
-  const newest = newMoves[newMoves.length - 1];
-  if (newest && !poke.moves.some(m => m.id === newest.id)) {
-    if (poke.moves.length < 4) poke.moves.push(newest);
-    else poke.moves[0] = newest;
+  // Ofrecer el movimiento característico de la evolución si no lo conoce
+  const eligible = newData.levelMoves.filter(
+    m => m.level <= poke.level && !poke.moves.some(k => k.id === m.name)
+  );
+  const evoMove = eligible.find(m => m.level === poke.level) || eligible[eligible.length - 1];
+  if (evoMove) {
+    await tryLearnMove(poke, evoMove.name);
   }
 
   savePokemonProgress(poke);
@@ -134,6 +238,9 @@ export async function grantExpToTeam(run, defeatedEnemy, isTrainer) {
       leveledUp = true;
       recalcStats(p);
       logs.push(`${p.name} subió al nivel ${p.level}!`);
+
+      const moveLogs = await learnMovesForLevelRange(p, p.level, p.level);
+      logs.push(...moveLogs);
 
       const evoId = await getLevelEvolution(p.speciesId, p.level, p.evoChainUrl);
       if (evoId) {
