@@ -1,6 +1,6 @@
 import { SHOP_ITEMS, RARITY_WEIGHTS } from '../data/items.js';
 import { getNeededEvoItems, applyEvoItemToTeam, getLevelCap, recalcStats } from './progression.js';
-import { state, persist } from '../state.js';
+import { state, persist, savePokemonProgress } from '../state.js';
 
 export function getRerollCost(run) {
   const base = 100 + Math.floor(run.wave / 10) * 80;
@@ -95,6 +95,7 @@ export async function applyShopItem(run, item, targetIndex = null) {
       if (target && target.level < cap) {
         target.level = Math.min(cap, target.level + item.levels);
         recalcStats(target);
+        savePokemonProgress(target);
         return `${target.name} subió a Nv. ${target.level}.`;
       }
       return `${target?.name || 'Tu Pokémon'} ya está en el tope de nivel (${cap}).`;
@@ -104,6 +105,7 @@ export async function applyShopItem(run, item, targetIndex = null) {
         if (p.level < cap) {
           p.level = Math.min(cap, p.level + item.levels);
           recalcStats(p);
+          savePokemonProgress(p);
         }
       }
       return 'Tu equipo ganó niveles.';
