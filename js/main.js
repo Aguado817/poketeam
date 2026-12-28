@@ -6,6 +6,7 @@ import { renderShopView } from './ui/shopView.js';
 import { renderEggsView } from './ui/eggsView.js';
 import { renderSettingsView } from './ui/settingsView.js';
 import { openPokedexView } from './ui/pokedexView.js';
+import { state, initState, syncOnLogin, persist, getPokedexEntries } from './state.js';
 
 
 let prevView = 'home';
