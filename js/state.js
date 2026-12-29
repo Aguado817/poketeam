@@ -26,16 +26,62 @@ export function hasNormalForm(entry, speciesId = null) {
   return !Boolean(entry.shiny);
 }
 
+export function getUnlockedForms(baseId) {
+  const numBase = Number(baseId);
+  const entry = state.profile.unlocked[numBase];
+  if (!entry) return [numBase];
+
+  const all = new Set([numBase]);
+  if (entry.formId) all.add(Number(entry.formId));
+  if (Array.isArray(entry.forms)) entry.forms.forEach(id => all.add(Number(id)));
+  if (Array.isArray(entry.normalForms)) entry.normalForms.forEach(id => all.add(Number(id)));
+  if (Array.isArray(entry.shinyForms)) entry.shinyForms.forEach(id => all.add(Number(id)));
+
+  return fillMissingMiddleEvo([...all], numBase).sort((a, b) => a - b);
+}
+
+export function getFormEvoStage(baseId, formId, unlockedForms = null) {
+  const numBase = Number(baseId);
+  const numForm = Number(formId);
+  if (!numForm || numForm === numBase) return 0;
+  if (!BRANCHING_STAGE1_IDS.has(numBase) && numForm === numBase + 2) return 2;
+  const list = unlockedForms || getUnlockedForms(numBase);
+  if (!BRANCHING_STAGE1_IDS.has(numBase) && list.length >= 3 && list.indexOf(numForm) >= 2) {
+    return 2;
+  }
+  return 1;
+}
+
+export function getFormSavedLevel(baseId, formId = null) {
+  const numBase = Number(baseId);
+  const numForm = Number(formId || baseId);
+  const minLevel = getStartingLevel(numBase);
+  const entry = state.profile.unlocked[numBase];
+  if (!entry) return minLevel;
+
+  if (entry.formLevels && entry.formLevels[numForm] != null) {
+    return Math.min(100, Math.max(minLevel, Number(entry.formLevels[numForm]) || minLevel));
+  }
+  // Compatibilidad con partidas anteriores: asigna el nivel antiguo a la forma que estaba guardada
+  const legacyForm = Number(entry.formId || numBase);
+  if (numForm === legacyForm && entry.savedLevel != null) {
+    return Math.min(100, Math.max(minLevel, Number(entry.savedLevel) || minLevel));
+  }
+  return minLevel;
+}
+
 function createDefaultProfile() {
   const unlocked = {};
   for (const id of DEFAULT_STARTERS) {
+    const startLvl = getStartingLevel(id);
     unlocked[id] = {
       normal: true,
       shiny: false,
       candies: 0,
       costReduction: 0,
       bestIv: 15,
-      savedLevel: getStartingLevel(id),
+      savedLevel: startLvl,
+      formLevels: { [id]: startLvl },
       formId: id,
       evoStage: 0,
       forms: [id],
@@ -109,10 +155,12 @@ export async function syncOnLogin() {
   return { action: 'synced' };
 }
 
-export function getEffectiveCost(speciesId) {
+export function getEffectiveCost(speciesId, evoStageOverride = null) {
   const base = getBaseCost(speciesId);
   const entry = state.profile.unlocked[speciesId];
-  const stage = entry ? (entry.evoStage || 0) : 0;
+  const stage = evoStageOverride !== null
+    ? evoStageOverride
+    : (entry ? (entry.evoStage || 0) : 0);
   const evoBonus = stage >= 2 ? 5 : stage === 1 ? 2 : 0;
   const red = entry ? (entry.costReduction || 0) : 0;
   return Math.max(1, Math.min(10, base + evoBonus) - red);
@@ -121,9 +169,16 @@ export function getEffectiveCost(speciesId) {
 function ensureVariantArrays(entry, baseId) {
   const numBase = Number(baseId);
   const formId = Number(entry.formId || 0);
+  const minLevel = getStartingLevel(numBase);
 
   if (entry.normal === undefined) {
     entry.normal = hasNormalForm(entry, numBase);
+  }
+
+  if (!entry.formLevels || typeof entry.formLevels !== 'object') {
+    entry.formLevels = {};
+    const legacyForm = formId || numBase;
+    entry.formLevels[legacyForm] = Math.min(100, Math.max(minLevel, entry.savedLevel || minLevel));
   }
 
   if (!Array.isArray(entry.forms)) entry.forms = [numBase];
@@ -138,7 +193,6 @@ function ensureVariantArrays(entry, baseId) {
     entry.shinyForms = entry.shiny ? [...entry.forms] : [];
   }
 
-  // Si formId ya estaba guardado pero faltaba en ambas listas (ej. Charizard), recuperarlo
   if (formId && !entry.normalForms.includes(formId) && !entry.shinyForms.includes(formId)) {
     if (entry.normal) entry.normalForms.push(formId);
     if (entry.shiny) entry.shinyForms.push(formId);
@@ -162,6 +216,7 @@ export function unlockSpecies(speciesId, { shiny = false, iv = 15, candies = 2 }
       costReduction: 0,
       bestIv: iv,
       savedLevel: minLevel,
+      formLevels: { [id]: minLevel },
       formId: id,
       evoStage: 0,
       forms: [id],
@@ -181,72 +236,93 @@ export function unlockSpecies(speciesId, { shiny = false, iv = 15, candies = 2 }
     if (iv > (current.bestIv || 0)) current.bestIv = iv;
     current.candies = (current.candies || 0) + candies;
     if ((current.savedLevel || 0) < minLevel) current.savedLevel = minLevel;
+    if ((current.formLevels[id] || 0) < minLevel) current.formLevels[id] = minLevel;
   }
   persist();
 }
 
 export function savePokemonProgress(poke) {
   if (!poke) return;
-  const key = poke.originId || poke.speciesId;
+  const key = Number(poke.originId || poke.speciesId);
   const entry = state.profile.unlocked[key];
   if (!entry) return;
 
+  const formKey = Number(poke.speciesId || key);
   const minLevel = getStartingLevel(key);
-  const currentSaved = Math.max(minLevel, entry.savedLevel || minLevel);
   const clampedLevel = Math.min(100, Math.max(minLevel, poke.level || minLevel));
   let changed = false;
 
   const hadNormalForms = Array.isArray(entry.normalForms);
   const hadShinyForms = Array.isArray(entry.shinyForms);
+  const hadFormLevels = Boolean(entry.formLevels && typeof entry.formLevels === 'object');
   ensureVariantArrays(entry, key);
-  if (!hadNormalForms || !hadShinyForms) changed = true;
+  if (!hadNormalForms || !hadShinyForms || !hadFormLevels) changed = true;
 
-  if (poke.speciesId) {
-    if (!entry.forms.includes(poke.speciesId)) {
-      entry.forms.push(poke.speciesId);
-      entry.forms = fillMissingMiddleEvo(entry.forms, Number(key));
+  if (formKey) {
+    if (!entry.forms.includes(formKey)) {
+      entry.forms.push(formKey);
+      entry.forms = fillMissingMiddleEvo(entry.forms, key);
       changed = true;
     }
     if (poke.shiny) {
       if (!entry.shiny) { entry.shiny = true; changed = true; }
-      if (!entry.shinyForms.includes(poke.speciesId)) {
-        entry.shinyForms.push(poke.speciesId);
-        entry.shinyForms = fillMissingMiddleEvo(entry.shinyForms, Number(key));
+      if (!entry.shinyForms.includes(formKey)) {
+        entry.shinyForms.push(formKey);
+        entry.shinyForms = fillMissingMiddleEvo(entry.shinyForms, key);
         changed = true;
       }
     } else {
       if (!entry.normal) { entry.normal = true; changed = true; }
-      if (!entry.normalForms.includes(poke.speciesId)) {
-        entry.normalForms.push(poke.speciesId);
-        entry.normalForms = fillMissingMiddleEvo(entry.normalForms, Number(key));
+      if (!entry.normalForms.includes(formKey)) {
+        entry.normalForms.push(formKey);
+        entry.normalForms = fillMissingMiddleEvo(entry.normalForms, key);
         changed = true;
       }
     }
+
+    const prevFormLvl = Math.max(minLevel, Number(entry.formLevels[formKey]) || minLevel);
+    if (clampedLevel > prevFormLvl || entry.formLevels[formKey] == null) {
+      entry.formLevels[formKey] = Math.max(prevFormLvl, clampedLevel);
+      changed = true;
+    }
   }
 
-  if (clampedLevel > currentSaved) {
+  if (clampedLevel > (entry.savedLevel || minLevel)) {
     entry.savedLevel = clampedLevel;
     changed = true;
   }
   if ((poke.evoStage || 0) > (entry.evoStage || 0)) {
     entry.evoStage = poke.evoStage;
-    entry.formId = poke.speciesId;
+    entry.formId = formKey;
     changed = true;
-  } else if (poke.speciesId !== key && !entry.formId) {
-    entry.formId = poke.speciesId;
+  } else if (formKey !== key && !entry.formId) {
+    entry.formId = formKey;
     changed = true;
   }
 
   if (changed) persist();
 }
 
-export function resetPokemonProgress(speciesId) {
-  const entry = state.profile.unlocked[speciesId];
+export function resetPokemonProgress(speciesId, formId = null) {
+  const numBase = Number(speciesId);
+  const entry = state.profile.unlocked[numBase];
   if (!entry) return;
-  ensureVariantArrays(entry, speciesId);
-  entry.savedLevel = getStartingLevel(speciesId);
-  entry.formId = speciesId;
-  entry.evoStage = 0;
+  ensureVariantArrays(entry, numBase);
+
+  const minLevel = getStartingLevel(numBase);
+  if (formId !== null) {
+    const numForm = Number(formId);
+    entry.formLevels[numForm] = minLevel;
+    if (numForm === Number(entry.formId || numBase)) {
+      entry.savedLevel = minLevel;
+    }
+  } else {
+    entry.savedLevel = minLevel;
+    entry.formId = numBase;
+    entry.selectedFormId = numBase;
+    entry.evoStage = 0;
+    entry.formLevels[numBase] = minLevel;
+  }
   persist();
 }
 
@@ -267,7 +343,6 @@ export function getPokedexEntries() {
   for (const [key, entry] of Object.entries(state.profile.unlocked || {})) {
     const baseId = Number(key);
     const formId = Number(entry?.formId || 0);
-    const level = entry?.savedLevel || null;
     const baseNormal = hasNormalForm(entry, baseId);
     const baseShiny = Boolean(entry?.shiny);
 
@@ -284,7 +359,6 @@ export function getPokedexEntries() {
       ? [...entry.shinyForms].map(Number)
       : (baseShiny ? [...fallbackForms] : []);
 
-    // Recuperar formId (y su evolución intermedia) si faltaba en ambas listas
     if (formId && !normalList.includes(formId) && !shinyList.includes(formId)) {
       if (baseNormal) normalList.push(formId);
       if (baseShiny) shinyList.push(formId);
@@ -293,8 +367,12 @@ export function getPokedexEntries() {
     normalList = fillMissingMiddleEvo(normalList, baseId);
     shinyList = fillMissingMiddleEvo(shinyList, baseId);
 
-    for (const nId of normalList) addId(nId, { normal: true, level });
-    for (const sId of shinyList) addId(sId, { shiny: true, level });
+    for (const nId of normalList) {
+      addId(nId, { normal: true, level: getFormSavedLevel(baseId, nId) });
+    }
+    for (const sId of shinyList) {
+      addId(sId, { shiny: true, level: getFormSavedLevel(baseId, sId) });
+    }
   }
   return map;
 }
