@@ -99,15 +99,16 @@ export async function applyShopItem(run, item, targetIndex = null) {
         const prevLevel = target.level;
         target.level = Math.min(cap, target.level + item.levels);
         recalcStats(target);
+        savePokemonProgress(target);
         await learnMovesForLevelRange(target, prevLevel + 1, target.level);
-        const evoLogs = await checkAndApplyLevelEvolution(target);
+        const evoLogs = await checkAndApplyLevelEvolution(target, { fromLevelUp: true });
         savePokemonProgress(target);
         return evoLogs.length
           ? `${target.name} subió a Nv. ${target.level}. ${evoLogs.join(' ')}`
           : `${target.name} subió a Nv. ${target.level}.`;
       }
       if (target) {
-        const evoLogs = await checkAndApplyLevelEvolution(target);
+        const evoLogs = await checkAndApplyLevelEvolution(target, { fromLevelUp: true });
         if (evoLogs.length) return evoLogs.join(' ');
       }
       return `${target?.name || 'Tu Pokémon'} ya está en el tope de nivel (${cap}).`;
@@ -119,12 +120,13 @@ export async function applyShopItem(run, item, targetIndex = null) {
           const prevLevel = p.level;
           p.level = Math.min(cap, p.level + item.levels);
           recalcStats(p);
+          savePokemonProgress(p);
           await learnMovesForLevelRange(p, prevLevel + 1, p.level);
-          const evoLogs = await checkAndApplyLevelEvolution(p);
+          const evoLogs = await checkAndApplyLevelEvolution(p, { fromLevelUp: true });
           evoMsgs.push(...evoLogs);
           savePokemonProgress(p);
         } else {
-          const evoLogs = await checkAndApplyLevelEvolution(p);
+          const evoLogs = await checkAndApplyLevelEvolution(p, { fromLevelUp: true });
           evoMsgs.push(...evoLogs);
         }
       }
