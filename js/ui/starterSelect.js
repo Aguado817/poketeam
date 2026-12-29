@@ -1,18 +1,20 @@
 import { BASE_STARTER_IDS, getGen, getSpriteUrl } from '../data/pokedex.js';
 import {
-  state, getEffectiveCost, getStartingLevel,
-  hasNormalForm, createNewRun, persist, resetPokemonProgress
+  state, getEffectiveCost, getStartingLevel, hasNormalForm,
+  getUnlockedForms, getFormEvoStage, getFormSavedLevel, isVariantOwned,
+  createNewRun, persist, resetPokemonProgress
 } from '../state.js';
 import { createPokemonInstance } from '../engine/progression.js';
 import { getAllPokemonNames } from '../api/pokeapi.js';
 
-let selectedIds = [];
+// Cada elemento es { baseId, formId } para permitir varias evoluciones de la misma línea
+let selectedPicks = [];
 let targetMode = 'classic';
 let pokemonNames = {};
 
 export async function openStarterSelect(mode, onRunStarted) {
   targetMode = mode;
-  selectedIds = [];
+  selectedPicks = [];
   renderStarterView(onRunStarted);
   if (!Object.keys(pokemonNames).length) {
     try {
@@ -31,16 +33,41 @@ function getMaxBudget() {
   return Math.min(30, 10 + Math.floor(bestWave / 10) * 2);
 }
 
-function getTotalCost() {
-  return selectedIds.reduce((sum, id) => sum + getEffectiveCost(id), 0);
+function getChosenForm(id) {
+  const entry = state.profile.unlocked[id];
+  if (!entry) return { formId: id, forms: [id], stage: 0 };
+  const forms = getUnlockedForms(id);
+  const preferred = Number(entry.selectedFormId || entry.formId || id);
+  const formId = forms.includes(preferred) ? preferred : forms[forms.length - 1];
+  const stage = getFormEvoStage(id, formId, forms);
+  return { formId, forms, stage };
 }
 
-function shouldUseShiny(entry, id) {
-  const hasShiny = Boolean(entry?.shiny);
-  const hasNormal = hasNormalForm(entry, id);
-  if (hasShiny && !hasNormal) return true;  // Solo tiene Shiny
-  if (!hasShiny) return false;              // Solo tiene Normal
-  return entry.useShiny !== false;          // Tiene ambos: respeta su elección
+function getPickCost(baseId, formId) {
+  const forms = getUnlockedForms(baseId);
+  const stage = getFormEvoStage(baseId, formId, forms);
+  return getEffectiveCost(baseId, stage);
+}
+
+function getTotalCost() {
+  return selectedPicks.reduce((sum, p) => sum + getPickCost(p.baseId, p.formId), 0);
+}
+
+function getFormVariantFlags(entry, id, formId) {
+  if (!entry) return { hasNormal: false, hasShiny: false };
+  const hasNormal = isVariantOwned(formId, false) || (formId === id && hasNormalForm(entry, id));
+  const hasShiny = isVariantOwned(formId, true) || (formId === id && Boolean(entry.shiny));
+  return { hasNormal, hasShiny };
+}
+
+function shouldUseShiny(entry, id, formId) {
+  const { hasNormal, hasShiny } = getFormVariantFlags(entry, id, formId);
+  if (hasShiny && !hasNormal) return true;
+  if (!hasShiny) return false;
+  if (entry.useShinyByForm && entry.useShinyByForm[formId] !== undefined) {
+    return Boolean(entry.useShinyByForm[formId]);
+  }
+  return entry.useShiny !== false;
 }
 
 function renderStarterView(onRunStarted) {
@@ -56,27 +83,25 @@ function renderStarterView(onRunStarted) {
     const total = getTotalCost();
     const maxBudget = getMaxBudget();
     budgetEl.textContent = `${total} / ${maxBudget}`;
-    startBtn.disabled = selectedIds.length === 0;
+    startBtn.disabled = selectedPicks.length === 0;
 
-    selectedBar.innerHTML = selectedIds.length
-      ? selectedIds.map(id => {
-          const entry = state.profile.unlocked[id];
-          const displayId = entry?.formId || id;
-          const minLevel = getStartingLevel(id);
-          const savedLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
-          const useShiny = shouldUseShiny(entry, id);
-          const src = getSpriteUrl(displayId, { shiny: useShiny });
-          return `<button class="badge" data-remove="${id}" title="Quitar">
+    selectedBar.innerHTML = selectedPicks.length
+      ? selectedPicks.map(pick => {
+          const entry = state.profile.unlocked[pick.baseId];
+          const savedLevel = getFormSavedLevel(pick.baseId, pick.formId);
+          const useShiny = shouldUseShiny(entry, pick.baseId, pick.formId);
+          const src = getSpriteUrl(pick.formId, { shiny: useShiny });
+          return `<button class="badge" data-remove-form="${pick.formId}" title="Quitar">
             <img src="${src}" width="26" height="26" style="image-rendering:pixelated;object-fit:contain" />
-            ${useShiny ? '✨ ' : ''}${getPokeLabel(displayId)} Nv.${savedLevel} (${getEffectiveCost(id)}p) ✕
+            ${useShiny ? '✨ ' : ''}${getPokeLabel(pick.formId)} Nv.${savedLevel} (${getPickCost(pick.baseId, pick.formId)}p) ✕
           </button>`;
         }).join('')
       : `<span class="muted">Toca tus Pokémon desbloqueados para añadirlos (máx. ${maxBudget} pts)</span>`;
 
-    selectedBar.querySelectorAll('[data-remove]').forEach(btn => {
+    selectedBar.querySelectorAll('[data-remove-form]').forEach(btn => {
       btn.onclick = () => {
-        const id = Number(btn.dataset.remove);
-        selectedIds = selectedIds.filter(x => x !== id);
+        const fId = Number(btn.dataset.removeForm);
+        selectedPicks = selectedPicks.filter(p => p.formId !== fId);
         renderGrid();
         updateHeader();
       };
@@ -88,15 +113,31 @@ function renderStarterView(onRunStarted) {
     const gen = genFilter.value;
     const unlockedOnly = onlyUnlocked.checked;
 
-    const list = BASE_STARTER_IDS.filter(id => {
+    const baseSet = new Set(BASE_STARTER_IDS);
+    const coveredByBase = new Set();
+    for (const id of BASE_STARTER_IDS) {
+      if (state.profile.unlocked[id]) {
+        for (const f of getUnlockedForms(id)) coveredByBase.add(f);
+      }
+    }
+    const extraUnlocked = Object.keys(state.profile.unlocked || {})
+      .map(Number)
+      .filter(id => id >= 1 && id <= 386 && !baseSet.has(id) && !coveredByBase.has(id))
+      .sort((a, b) => a - b);
+
+    const allIds = [...BASE_STARTER_IDS, ...extraUnlocked];
+
+    const list = allIds.filter(id => {
       const entry = state.profile.unlocked[id];
       const isUnlocked = Boolean(entry);
       if (unlockedOnly && !isUnlocked) return false;
       if (gen !== 'all' && String(getGen(id)) !== gen) return false;
       if (q) {
-        const baseName = getPokeLabel(id).toLowerCase();
-        const formName = getPokeLabel(entry?.formId || id).toLowerCase();
-        if (!baseName.includes(q) && !formName.includes(q) && !String(id).includes(q)) return false;
+        const forms = isUnlocked ? getUnlockedForms(id) : [id];
+        const matches = forms.some(fId =>
+          getPokeLabel(fId).toLowerCase().includes(q) || String(fId).includes(q)
+        );
+        if (!matches) return false;
       }
       return true;
     });
@@ -104,38 +145,57 @@ function renderStarterView(onRunStarted) {
     grid.innerHTML = list.map(id => {
       const entry = state.profile.unlocked[id];
       const isUnlocked = Boolean(entry);
-      const isSelected = selectedIds.includes(id);
-      const displayId = entry?.formId || id;
+      let { formId, forms, stage } = getChosenForm(id);
+
+      // Si buscas el nombre de una evolución concreta (ej. "Charmeleon"), muéstrala directamente
+      if (q && isUnlocked && forms.length > 1) {
+        const currentMatches = getPokeLabel(formId).toLowerCase().includes(q) || String(formId).includes(q);
+        if (!currentMatches) {
+          const matchedForm = forms.find(fId =>
+            getPokeLabel(fId).toLowerCase().includes(q) || String(fId).includes(q)
+          );
+          if (matchedForm) {
+            formId = matchedForm;
+            stage = getFormEvoStage(id, formId, forms);
+          }
+        }
+      }
+
+      const formIdx = forms.indexOf(formId);
+      const isSelected = selectedPicks.some(p => p.formId === formId);
+      const lineSelectedCount = selectedPicks.filter(p => p.baseId === id).length;
       const minLevel = getStartingLevel(id);
-      const savedLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
-      const hasProgress = isUnlocked && (savedLevel > minLevel || (entry.evoStage || 0) > 0);
-      const hasNormal = hasNormalForm(entry, id);
-      const hasShiny = Boolean(entry?.shiny);
+      const savedLevel = getFormSavedLevel(id, formId);
+      const hasProgress = isUnlocked && savedLevel > minLevel;
+      const { hasNormal, hasShiny } = getFormVariantFlags(entry, id, formId);
       const hasBoth = hasNormal && hasShiny;
-      const useShiny = shouldUseShiny(entry, id);
-      const cost = getEffectiveCost(id);
-      const src = getSpriteUrl(displayId, { shiny: useShiny });
+      const useShiny = shouldUseShiny(entry, id, formId);
+      const cost = getEffectiveCost(id, stage);
+      const src = getSpriteUrl(formId, { shiny: useShiny });
       const canReduce = isUnlocked && cost > 1 && (entry.candies || 0) >= 10 && (entry.costReduction || 0) < 2;
 
       let shinyBadge = '';
       if (hasBoth) {
-        shinyBadge = `<button class="starter-shiny-toggle ${useShiny ? 'starter-shiny-toggle--on' : ''}" data-toggle-shiny="${id}" title="${useShiny ? 'Cambiar a Normal' : 'Cambiar a Shiny'}">✨</button>`;
+        shinyBadge = `<button class="starter-shiny-toggle ${useShiny ? 'starter-shiny-toggle--on' : ''}" data-toggle-shiny="${id}" data-form-id="${formId}" title="${useShiny ? 'Cambiar a Normal' : 'Cambiar a Shiny'}">✨</button>`;
       } else if (hasShiny) {
         shinyBadge = '<span class="starter-shiny-star" title="Solo tienes la versión Shiny">✨</span>';
       }
 
       return `
-        <div class="starter-card ${!isUnlocked ? 'starter-card--locked' : ''} ${isSelected ? 'starter-card--selected' : ''}" data-id="${id}">
+        <div class="starter-card ${!isUnlocked ? 'starter-card--locked' : ''} ${isSelected ? 'starter-card--selected' : ''}" data-id="${id}" data-form-id="${formId}">
           <span class="starter-cost">${cost}p</span>
           ${shinyBadge}
-          <img src="${src}" loading="lazy" alt="${getPokeLabel(displayId)}" />
-          <strong style="font-size:0.86rem">${getPokeLabel(displayId)}</strong>
+          <img src="${src}" loading="lazy" alt="${getPokeLabel(formId)}" />
+          <strong style="font-size:0.86rem">${getPokeLabel(formId)}</strong>
           ${isUnlocked
-            ? `<span class="muted" style="font-size:0.72rem">Nv.${savedLevel} · 🍬${entry.candies || 0}</span>`
+            ? `<span class="muted" style="font-size:0.72rem">Nv.${savedLevel} · 🍬${entry.candies || 0}${lineSelectedCount > 0 ? ` · ✓${lineSelectedCount}` : ''}</span>`
             : `<span class="muted" style="font-size:0.72rem">Bloqueado (Nv.${minLevel})</span>`}
           <div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap">
+            ${isUnlocked && forms.length > 1
+              ? `<button class="btn btn--secondary" style="padding:2px 6px;font-size:0.68rem" data-cycle-form="${id}" title="Cambiar forma evolutiva">🔄 ${formIdx + 1}/${forms.length}</button>`
+              : ''}
             ${canReduce ? `<button class="btn btn--secondary" style="padding:2px 6px;font-size:0.68rem" data-reduce="${id}">-1p (10🍬)</button>` : ''}
-            ${hasProgress ? `<button class="btn btn--ghost" style="padding:2px 6px;font-size:0.68rem" data-reset="${id}" title="Reiniciar a forma base Nv. ${minLevel}">↺</button>` : ''}
+            ${hasProgress ? `<button class="btn btn--ghost" style="padding:2px 6px;font-size:0.68rem" data-reset="${id}" data-form-id="${formId}" title="Reiniciar nivel de ${getPokeLabel(formId)} a Nv. ${minLevel}">↺</button>` : ''}
           </div>
         </div>
       `;
@@ -143,17 +203,34 @@ function renderStarterView(onRunStarted) {
 
     grid.querySelectorAll('.starter-card').forEach(card => {
       card.onclick = (e) => {
-        if (e.target.closest('[data-reduce], [data-reset], [data-toggle-shiny]')) return;
+        if (e.target.closest('[data-reduce], [data-reset], [data-toggle-shiny], [data-cycle-form]')) return;
         const id = Number(card.dataset.id);
+        const formId = Number(card.dataset.formId || id);
         if (!state.profile.unlocked[id]) return;
 
-        if (selectedIds.includes(id)) {
-          selectedIds = selectedIds.filter(x => x !== id);
+        if (selectedPicks.some(p => p.formId === formId)) {
+          selectedPicks = selectedPicks.filter(p => p.formId !== formId);
         } else {
-          if (selectedIds.length >= 6) return;
-          if (getTotalCost() + getEffectiveCost(id) > getMaxBudget()) return;
-          selectedIds.push(id);
+          if (selectedPicks.length >= 6) return;
+          if (getTotalCost() + getPickCost(id, formId) > getMaxBudget()) return;
+          selectedPicks.push({ baseId: id, formId });
         }
+        renderGrid();
+        updateHeader();
+      };
+    });
+
+    grid.querySelectorAll('[data-cycle-form]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = Number(btn.dataset.cycleForm);
+        const entry = state.profile.unlocked[id];
+        if (!entry) return;
+        const { formId, forms } = getChosenForm(id);
+        if (forms.length <= 1) return;
+        const nextIdx = (forms.indexOf(formId) + 1) % forms.length;
+        entry.selectedFormId = forms[nextIdx];
+        persist();
         renderGrid();
         updateHeader();
       };
@@ -163,9 +240,14 @@ function renderStarterView(onRunStarted) {
       btn.onclick = (e) => {
         e.stopPropagation();
         const id = Number(btn.dataset.toggleShiny);
+        const formId = Number(btn.dataset.formId || id);
         const entry = state.profile.unlocked[id];
-        if (!entry?.shiny || !hasNormalForm(entry, id)) return;
-        entry.useShiny = !shouldUseShiny(entry, id);
+        const { hasNormal, hasShiny } = getFormVariantFlags(entry, id, formId);
+        if (!hasNormal || !hasShiny) return;
+        if (!entry.useShinyByForm || typeof entry.useShinyByForm !== 'object') {
+          entry.useShinyByForm = {};
+        }
+        entry.useShinyByForm[formId] = !shouldUseShiny(entry, id, formId);
         persist();
         renderGrid();
         updateHeader();
@@ -190,12 +272,11 @@ function renderStarterView(onRunStarted) {
       btn.onclick = (e) => {
         e.stopPropagation();
         const id = Number(btn.dataset.reset);
-        const entry = state.profile.unlocked[id];
+        const formId = Number(btn.dataset.formId || id);
         const minLevel = getStartingLevel(id);
-        const label = getPokeLabel(entry?.formId || id);
-        if (!confirm(`¿Reiniciar a ${label} a su forma base (${getPokeLabel(id)} Nv. ${minLevel})?`)) return;
-        resetPokemonProgress(id);
-        selectedIds = selectedIds.filter(x => x !== id);
+        const label = getPokeLabel(formId);
+        if (!confirm(`¿Reiniciar el nivel de ${label} a Nv. ${minLevel}? (Las demás evoluciones mantendrán su nivel)`)) return;
+        resetPokemonProgress(id, formId);
         renderGrid();
         updateHeader();
       };
@@ -211,16 +292,16 @@ function renderStarterView(onRunStarted) {
     startBtn.textContent = 'Cargando...';
     try {
       const team = [];
-      for (const id of selectedIds) {
-        const entry = state.profile.unlocked[id];
-        const formId = entry?.formId || id;
-        const minLevel = getStartingLevel(id);
-        const startLevel = Math.min(100, Math.max(minLevel, entry?.savedLevel || minLevel));
-        const poke = await createPokemonInstance(formId, startLevel, {
-          shiny: shouldUseShiny(entry, id),
+      for (const pick of selectedPicks) {
+        const entry = state.profile.unlocked[pick.baseId];
+        const forms = getUnlockedForms(pick.baseId);
+        const stage = getFormEvoStage(pick.baseId, pick.formId, forms);
+        const startLevel = getFormSavedLevel(pick.baseId, pick.formId);
+        const poke = await createPokemonInstance(pick.formId, startLevel, {
+          shiny: shouldUseShiny(entry, pick.baseId, pick.formId),
           iv: entry?.bestIv || 15,
-          originId: id,
-          evoStage: entry?.evoStage || 0
+          originId: pick.baseId,
+          evoStage: stage
         });
         team.push(poke);
       }
@@ -231,7 +312,7 @@ function renderStarterView(onRunStarted) {
       console.error(err);
     } finally {
       startBtn.textContent = '¡A combatir!';
-      startBtn.disabled = selectedIds.length === 0;
+      startBtn.disabled = selectedPicks.length === 0;
     }
   };
 
