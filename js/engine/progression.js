@@ -100,6 +100,53 @@ function promptReplaceMove(poke, newMove) {
   });
 }
 
+function promptEvolution(poke, targetData) {
+  const overlay = document.getElementById('modal-overlay');
+  const card = document.getElementById('modal-card');
+  if (!overlay || !card) return Promise.resolve('evolve');
+
+  const fromSprite = poke.shiny ? poke.sprites.frontShiny : poke.sprites.front;
+  const toSprite = poke.shiny ? targetData.sprites.frontShiny : targetData.sprites.front;
+
+  return new Promise(resolve => {
+    card.innerHTML = `
+      <h3 style="margin:0">✨ ¡${poke.name} está evolucionando!</h3>
+      <div style="display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 0">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <img src="${fromSprite}" width="72" height="72" style="image-rendering:pixelated;object-fit:contain" />
+          <span style="font-size:0.82rem;font-weight:700">${poke.name}</span>
+        </div>
+        <span style="font-size:1.5rem;font-weight:900;color:#fbbf24">➜</span>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <img src="${toSprite}" width="72" height="72" style="image-rendering:pixelated;object-fit:contain" />
+          <span style="font-size:0.82rem;font-weight:700;color:#4ade80">${targetData.name}</span>
+        </div>
+      </div>
+      <p class="muted" style="font-size:0.84rem;margin:0">¿Quieres que evolucione a <strong>${targetData.name}</strong>?</p>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn btn--primary" id="modal-evo-yes">✨ Evolucionar a ${targetData.name}</button>
+        <button class="btn btn--secondary" id="modal-evo-skip">⏸️ Ahora no</button>
+        <button class="btn btn--ghost" id="modal-evo-never">🪨 No evolucionar nunca (Piedra Eterna)</button>
+      </div>
+    `;
+
+    overlay.classList.remove('hidden');
+
+    document.getElementById('modal-evo-yes').onclick = () => {
+      overlay.classList.add('hidden');
+      resolve('evolve');
+    };
+    document.getElementById('modal-evo-skip').onclick = () => {
+      overlay.classList.add('hidden');
+      resolve('skip');
+    };
+    document.getElementById('modal-evo-never').onclick = () => {
+      overlay.classList.add('hidden');
+      resolve('never');
+    };
+  });
+}
+
 async function tryLearnMove(poke, moveName) {
   if (poke.moves.some(m => m.id === moveName)) return null;
   let md;
@@ -164,6 +211,8 @@ export async function createPokemonInstance(
     exp: expForLevel(level),
     iv: finalIv,
     shiny,
+    preventEvo: false,
+    skipEvoAtLevel: null,
     baseStats: data.stats,
     baseExp: data.baseExp,
     captureRate: data.captureRate,
@@ -194,6 +243,9 @@ export function recalcStats(poke) {
 }
 
 export async function evolvePokemon(poke, targetSpeciesId) {
+  // Guarda primero el nivel alcanzado por la forma anterior
+  savePokemonProgress(poke);
+
   const newData = await getPokemonSpeciesData(targetSpeciesId);
   const oldName = poke.name;
   poke.speciesId = newData.id;
@@ -205,9 +257,9 @@ export async function evolvePokemon(poke, targetSpeciesId) {
   poke.captureRate = newData.captureRate;
   poke.evoChainUrl = newData.evoChainUrl;
   poke.sprites = newData.sprites;
+  poke.skipEvoAtLevel = null;
   recalcStats(poke);
 
-  // Ofrecer el movimiento característico de la evolución si no lo conoce
   const eligible = newData.levelMoves.filter(
     m => m.level <= poke.level && !poke.moves.some(k => k.id === m.name)
   );
@@ -220,16 +272,35 @@ export async function evolvePokemon(poke, targetSpeciesId) {
   return `${oldName} evolucionó a ${poke.name}!`;
 }
 
-export async function checkAndApplyLevelEvolution(poke) {
+export async function checkAndApplyLevelEvolution(poke, { fromLevelUp = false } = {}) {
   const logs = [];
+  if (poke.preventEvo) return logs;
+  if (fromLevelUp) poke.skipEvoAtLevel = null;
+  if (!fromLevelUp && poke.skipEvoAtLevel === poke.level) return logs;
+
   try {
     let guard = 0;
     while (guard < 3) {
+      if (poke.preventEvo) break;
       const evoId = await getLevelEvolution(poke.speciesId, poke.level, poke.evoChainUrl);
       if (!evoId) break;
-      const evoMsg = await evolvePokemon(poke, evoId);
-      logs.push(evoMsg);
-      guard += 1;
+
+      const targetData = await getPokemonSpeciesData(evoId);
+      const choice = await promptEvolution(poke, targetData);
+
+      if (choice === 'evolve') {
+        const evoMsg = await evolvePokemon(poke, evoId);
+        logs.push(evoMsg);
+        guard += 1;
+      } else if (choice === 'never') {
+        poke.preventEvo = true;
+        logs.push(`${poke.name} mantendrá su forma actual (Piedra Eterna).`);
+        break;
+      } else {
+        poke.skipEvoAtLevel = poke.level;
+        logs.push(`Se canceló la evolución de ${poke.name}.`);
+        break;
+      }
     }
   } catch { /* ignorar error de red */ }
   return logs;
@@ -257,13 +328,14 @@ export async function grantExpToTeam(run, defeatedEnemy, isTrainer) {
       const moveLogs = await learnMovesForLevelRange(p, p.level, p.level);
       logs.push(...moveLogs);
 
-      const evoLogs = await checkAndApplyLevelEvolution(p);
+      const evoLogs = await checkAndApplyLevelEvolution(p, { fromLevelUp: true });
       logs.push(...evoLogs);
     }
 
-    // Comprobar también si ya tenía nivel suficiente para evolucionar (aunque esté en el cap / Nv. 100)
-    const pendingEvoLogs = await checkAndApplyLevelEvolution(p);
-    logs.push(...pendingEvoLogs);
+    if (!leveledUp) {
+      const pendingEvoLogs = await checkAndApplyLevelEvolution(p, { fromLevelUp: false });
+      logs.push(...pendingEvoLogs);
+    }
 
     if (leveledUp) {
       savePokemonProgress(p);
@@ -275,6 +347,7 @@ export async function grantExpToTeam(run, defeatedEnemy, isTrainer) {
 export function getNeededEvoItems(team) {
   const needed = new Set();
   for (const p of team) {
+    if (p.preventEvo) continue;
     if (p.speciesId === 133) {
       needed.add('water-stone');
       needed.add('fire-stone');
@@ -288,6 +361,7 @@ export function getNeededEvoItems(team) {
 
 export async function applyEvoItemToTeam(team, evoKey) {
   for (const p of team) {
+    if (p.preventEvo) continue;
     if (p.speciesId === 133 && ['water-stone', 'fire-stone', 'thunder-stone'].includes(evoKey)) {
       const map = { 'water-stone': 134, 'thunder-stone': 135, 'fire-stone': 136 };
       return await evolvePokemon(p, map[evoKey]);
