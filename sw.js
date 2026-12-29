@@ -1,4 +1,4 @@
-const CACHE_NAME = 'poketeam-v2';
+const CACHE_NAME = 'poketeam-v3';
 const ASSETS = [
   './',
   './index.html',
