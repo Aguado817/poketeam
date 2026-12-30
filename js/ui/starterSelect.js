@@ -4,17 +4,21 @@ import {
   getUnlockedForms, getFormEvoStage, getFormSavedLevel, isVariantOwned,
   createNewRun, persist, resetPokemonProgress
 } from '../state.js';
-import { createPokemonInstance } from '../engine/progression.js';
+import { createPokemonInstance, getLevelCap } from '../engine/progression.js';
 import { getAllPokemonNames } from '../api/pokeapi.js';
+
+const CLASSIC_START_WAVES = [1, 21, 41, 61, 81, 101, 121, 141, 161, 181];
 
 // Cada elemento es { baseId, formId } para permitir varias evoluciones de la misma línea
 let selectedPicks = [];
 let targetMode = 'classic';
+let selectedStartWave = 1;
 let pokemonNames = {};
 
 export async function openStarterSelect(mode, onRunStarted) {
   targetMode = mode;
   selectedPicks = [];
+  selectedStartWave = 1;
   renderStarterView(onRunStarted);
   if (!Object.keys(pokemonNames).length) {
     try {
@@ -70,6 +74,50 @@ function shouldUseShiny(entry, id, formId) {
   return entry.useShiny !== false;
 }
 
+function ensureWaveSelector(selectedBar) {
+  let wrap = document.getElementById('starter-wave-wrap');
+  if (!wrap && selectedBar?.parentNode) {
+    wrap = document.createElement('div');
+    wrap.id = 'starter-wave-wrap';
+    wrap.className = 'starter-filters';
+    wrap.style.alignItems = 'center';
+    wrap.innerHTML = `
+      <label for="starter-start-wave" class="muted" style="font-size:0.84rem;font-weight:700;white-space:nowrap">🌊 Oleada inicial:</label>
+      <select id="starter-start-wave"></select>
+    `;
+    selectedBar.parentNode.insertBefore(wrap, selectedBar);
+  }
+  if (!wrap) return;
+
+  if (targetMode !== 'classic') {
+    wrap.classList.add('hidden');
+    selectedStartWave = 1;
+    return;
+  }
+
+  wrap.classList.remove('hidden');
+  const select = document.getElementById('starter-start-wave');
+  const maxUnlockedWave = state.profile.classicCleared ? 200 : (state.profile.bestWave || 1);
+  const availableWaves = CLASSIC_START_WAVES.filter(w => w === 1 || maxUnlockedWave >= w);
+
+  if (!availableWaves.includes(selectedStartWave)) {
+    selectedStartWave = 1;
+  }
+
+  select.innerHTML = CLASSIC_START_WAVES.map(w => {
+    const unlocked = w === 1 || maxUnlockedWave >= w;
+    const cap = getLevelCap(w, 'classic');
+    const tag = w === 181 ? ' · Liga' : '';
+    return `<option value="${w}" ${!unlocked ? 'disabled' : ''} ${w === selectedStartWave ? 'selected' : ''}>
+      Oleada ${w} (Cap Nv. ${cap}${tag})${!unlocked ? ' 🔒' : ''}
+    </option>`;
+  }).join('');
+
+  select.onchange = () => {
+    selectedStartWave = Number(select.value) || 1;
+  };
+}
+
 function renderStarterView(onRunStarted) {
   const budgetEl = document.getElementById('starter-budget');
   const startBtn = document.getElementById('btn-start-run');
@@ -78,6 +126,8 @@ function renderStarterView(onRunStarted) {
   const searchInput = document.getElementById('starter-search');
   const genFilter = document.getElementById('starter-gen-filter');
   const onlyUnlocked = document.getElementById('starter-only-unlocked');
+
+  ensureWaveSelector(selectedBar);
 
   const updateHeader = () => {
     const total = getTotalCost();
@@ -305,7 +355,11 @@ function renderStarterView(onRunStarted) {
         });
         team.push(poke);
       }
-      createNewRun({ mode: targetMode, team });
+      createNewRun({
+        mode: targetMode,
+        team,
+        startWave: targetMode === 'classic' ? selectedStartWave : 1
+      });
       onRunStarted();
     } catch (err) {
       alert('Error cargando Pokémon desde PokéAPI. Revisa tu conexión.');
