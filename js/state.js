@@ -1,6 +1,8 @@
 import { DEFAULT_STARTERS, getBaseCost } from './data/pokedex.js';
 import { loadAll, saveAll } from './storage.js';
 import { scheduleCloudSync, pushSaveToCloud, pullSaveFromCloud } from './cloud.js';
+import { BIOME_LIST } from './data/biomes.js';
+
 
 const BRANCHING_STAGE1_IDS = new Set([133, 290, 366]); // Eevee, Nincada, Clamperl
 
@@ -383,16 +385,30 @@ export function isVariantOwned(speciesId, isShiny = false) {
   return isShiny ? Boolean(info.shiny) : Boolean(info.normal);
 }
 
-export function createNewRun({ mode = 'classic', team }) {
+export function createNewRun({ mode = 'classic', team, startWave = 1 }) {
+  const wave = mode === 'classic'
+    ? Math.max(1, Math.min(181, Math.floor(Number(startWave) || 1)))
+    : 1;
+
+  const biomeIdx = wave > 1
+    ? Math.floor((wave - 1) / 10) % BIOME_LIST.length
+    : 0;
+  const biomeId = BIOME_LIST[biomeIdx]?.id || 'meadow';
+
   state.run = {
     mode,
-    wave: 1,
-    biomeId: 'meadow',
-    money: 500,
+    wave,
+    biomeId,
+    money: 500 + (wave - 1) * 35,
     rerollsThisShop: 0,
     hasMap: false,
     shinyCharms: 0,
-    balls: { poke: 5, great: 0, ultra: 0, master: 0 },
+    balls: {
+      poke: 5,
+      great: wave >= 41 ? 3 : 0,
+      ultra: wave >= 101 ? 2 : 0,
+      master: 0
+    },
     team,
     activeIndex: 0,
     battle: null,
@@ -401,3 +417,4 @@ export function createNewRun({ mode = 'classic', team }) {
   persist();
   return state.run;
 }
+
